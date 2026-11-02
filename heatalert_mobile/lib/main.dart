@@ -8,11 +8,11 @@ import 'screens/login_screen.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Supabase
+  // Initialize Supabase gamit ang publishableKey
   await Supabase.initialize(
-    url: const String.fromEnvironment('SUPABASE_URL'),
+    url: 'https://dlpefbttriapabcgjltv.supabase.co',
     publishableKey:
-        const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRscGVmYnR0cmlhcGFiY2dqbHR2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI4NzUyNDUsImV4cCI6MjEwODQ1MTI0NX0.W9Sf3Qp3jj7gD22nLO8_S5rcGQRx_dfbVvDEzS4kCjc',
   );
 
   // Initialize Firebase
@@ -23,10 +23,9 @@ Future<void> main() async {
   // Request notification permission
   final messaging = FirebaseMessaging.instance;
   final settings = await messaging.requestPermission();
-
   debugPrint('FCM Permission: ${settings.authorizationStatus}');
 
-  // Listen for device registration
+  // Device registration listener para sa bagong FCM version
   messaging.onRegistered.listen(
     (String installationId) {
       debugPrint('FCM Registration: SUCCESS ($installationId)');
@@ -36,7 +35,6 @@ Future<void> main() async {
     },
   );
 
-  // Trigger registration
   try {
     await messaging.register();
   } catch (error) {

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../mock_auth.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -70,12 +70,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() => _isLoading = true);
 
     try {
-      await MockAuthService.register(
-        fullName: fullName,
+      // Direktang papasok sa Supabase Auth at Profiles schema
+      await Supabase.instance.client.auth.signUp(
         email: email,
-        mobileNumber: mobile,
         password: password,
-        role: _selectedRole,
+        data: {
+          'full_name': fullName,
+          'mobile_number': mobile,
+          'role': _selectedRole,
+        },
       );
 
       if (!mounted) return;
@@ -88,11 +91,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
 
       Navigator.pop(context);
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.toString().replaceAll('Exception: ', '')),
+          content: Text('Registration error: $e'),
           backgroundColor: Colors.redAccent,
         ),
       );
