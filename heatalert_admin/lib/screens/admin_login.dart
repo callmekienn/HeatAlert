@@ -64,15 +64,9 @@ class _AdminLoginState extends State<AdminLogin> {
           transitionDuration: Duration.zero,
         ),
       );
-        } on AuthException catch (e) {
-      debugPrint('Auth error: ${e.message} | status=${e.statusCode} | code=${e.code}');
-      if (mounted) {
-        setState(() => _error = e.message == 'Invalid login credentials'
-            ? 'Incorrect email or password.'
-            : 'Login failed: ${e.message}');
-      }
-    } catch (e) {
-      debugPrint('Unexpected error: $e');
+    } on AuthException {
+      if (mounted) setState(() => _error = 'Incorrect email or password.');
+    } catch (_) {
       if (mounted) setState(() => _error = 'Could not sign in. Please try again.');
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -174,7 +168,6 @@ class _AdminLoginState extends State<AdminLogin> {
                         ),
                       ),
                     ],
-                  
                     const SizedBox(height: 24),
                     FilledButton(
                       onPressed: _loading ? null : _login,

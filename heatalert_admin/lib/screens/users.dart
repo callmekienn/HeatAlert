@@ -457,7 +457,7 @@ class _UsersScreenState extends State<UsersScreen> {
       _snack(successMessage);
       _reload();
     } catch (e) {
-      if (mounted) _snack('Something went wrong: $e');
+      if (mounted) _snack(SupabaseService.errorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -474,98 +474,14 @@ class _UsersScreenState extends State<UsersScreen> {
     required String message,
     required String confirmLabel,
     required bool danger,
-  }) async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (_) => _ConfirmDialog(
+  }) =>
+      showConfirmDialog(
+        context,
         title: title,
         message: message,
         confirmLabel: confirmLabel,
         danger: danger,
-      ),
-    );
-    return result ?? false;
-  }
-}
-
-class _ConfirmDialog extends StatelessWidget {
-  final String title;
-  final String message;
-  final String confirmLabel;
-  final bool danger;
-
-  const _ConfirmDialog({
-    required this.title,
-    required this.message,
-    required this.confirmLabel,
-    required this.danger,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = danger ? AppColors.red : AppColors.accent;
-    return Dialog(
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: danger ? AppColors.redLight : AppColors.accentLight,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.warning_amber_rounded, color: color),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink),
-              ),
-              const SizedBox(height: 8),
-              Text(message, style: const TextStyle(fontSize: 15, color: AppColors.muted, height: 1.4)),
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(false),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.ink,
-                        side: const BorderSide(color: Color(0xFFE3D3C4)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                      ),
-                      child: const Text('Cancel'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => Navigator.of(context).pop(true),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: color,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                      ),
-                      child: Text(confirmLabel),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+      );
 }
 
 class _EditTypeDialog extends StatefulWidget {

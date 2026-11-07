@@ -43,6 +43,7 @@ class SupabaseService {
   static const dangerLevels = ['Danger', 'Extreme Danger'];
   static const userTypes = ['Student', 'Driver', 'Vendor', 'Construction worker'];
 
+
   // ---------- Auth ----------
 
   String? get currentUserId => _db.auth.currentUser?.id;
@@ -191,6 +192,7 @@ class SupabaseService {
     final s = search.trim().replaceAll(RegExp(r'[,()*%\\]'), ' ').trim();
     final from = page * pageSize;
 
+
     final count = await _applyUserFilters(
       _db.from('profiles').select('user_id'),
       s,
@@ -240,6 +242,151 @@ class SupabaseService {
         .eq('user_id', userId)
         .select('user_id');
     if (res.isEmpty) throw Exception('Not allowed, or the user no longer exists.');
+  }
+
+  // ---------- Areas ----------
+
+  Future<List<Map<String, dynamic>>> getAreas() async {
+    final rows = await _db
+        .from('areas')
+        .select('area_id, name, latitude, longitude, radius_km, weather_cache(last_update)')
+        .order('name');
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  /// weather_cache comes back as a map (1:1) or a list depending on the schema cache.
+  static String? lastWeatherUpdate(Map<String, dynamic> area) {
+    final w = area['weather_cache'];
+    if (w is Map) return w['last_update']?.toString();
+    if (w is List && w.isNotEmpty && w.first is Map) {
+      return (w.first as Map)['last_update']?.toString();
+    }
+    return null;
+  }
+
+  /// Adds an area, or updates it when [areaId] is given.
+  Future<void> saveArea({
+    int? areaId,
+    required String name,
+    required double latitude,
+    required double longitude,
+    required double radiusKm,
+  }) async {
+    final data = {
+      'name': name,
+      'latitude': latitude,
+      'longitude': longitude,
+      'radius_km': radiusKm,
+    };
+    try {
+      if (areaId == null) {
+        await _db.from('areas').insert(data);
+      } else {
+        final res = await _db
+            .from('areas')
+            .update(data)
+            .eq('area_id', areaId)
+            .select('area_id');
+        if (res.isEmpty) throw Exception('Not allowed, or the area no longer exists.');
+      }
+    } on PostgrestException catch (e) {
+      if (e.code == '23505') throw Exception('An area with this name already exists.');
+      rethrow;
+    }
+  }
+
+  /// Also removes this area's weather cache and heat index logs (ON DELETE CASCADE).
+  Future<void> deleteArea(int areaId) async {
+    final res = await _db
+        .from('areas')
+        .delete()
+        .eq('area_id', areaId)
+        .select('area_id');
+    if (res.isEmpty) throw Exception('Not allowed, or the area no longer exists.');
+  }
+
+  // ---------- Heat thresholds ----------
+
+  Future<List<Map<String, dynamic>>> getThresholds() async {
+    final rows = await _db
+        .from('thresholds')
+        .select('risk_level, min_heat_index, max_heat_index, description, updated_at, profiles(email)')
+        .order('min_heat_index');
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  /// Saves all four levels in one request so the ranges never end up half-updated.
+  Future<void> saveThresholds(List<Map<String, dynamic>> rows) async {
+    final uid = currentUserId;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await _db.from('thresholds').upsert([
+      for (final r in rows)
+        {
+          'risk_level': r['risk_level'],
+          'min_heat_index': r['min_heat_index'],
+          'max_heat_index': r['max_heat_index'],
+          'description': r['description'],
+          'updated_by': uid,
+          'updated_at': now,
+        },
+    ]);
+  }
+
+  static String? embeddedEmail(Map<String, dynamic> row) {
+    final p = row['profiles'];
+    if (p is Map) return p['email']?.toString();
+    if (p is List && p.isNotEmpty && p.first is Map) {
+      return (p.first as Map)['email']?.toString();
+    }
+    return null;
+  }
+
+  // ---------- Recommendation rules ----------
+
+  Future<List<Map<String, dynamic>>> getRecommendations() async {
+    final rows = await _db.from('recommendations').select(
+          'recommend_id, user_type, risk_level, hydration_interval_minutes, '
+          'safe_start_time, safe_end_time, default_advice',
+        );
+    final list = List<Map<String, dynamic>>.from(rows);
+    const levels = ['Caution', 'Extreme Caution', 'Danger', 'Extreme Danger'];
+    list.sort((a, b) {
+      final byRisk = levels.indexOf(a['risk_level'].toString())
+          .compareTo(levels.indexOf(b['risk_level'].toString()));
+      if (byRisk != 0) return byRisk;
+      return userTypes.indexOf(a['user_type'].toString())
+          .compareTo(userTypes.indexOf(b['user_type'].toString()));
+    });
+    return list;
+  }
+
+  Future<void> updateRecommendation({
+    required int id,
+    required int hydrationMinutes,
+    required String safeStart,
+    required String safeEnd,
+    required String advice,
+  }) async {
+    final res = await _db
+        .from('recommendations')
+        .update({
+          'hydration_interval_minutes': hydrationMinutes,
+          'safe_start_time': safeStart,
+          'safe_end_time': safeEnd,
+          'default_advice': advice,
+        })
+        .eq('recommend_id', id)
+        .select('recommend_id');
+    if (res.isEmpty) throw Exception('Not allowed, or the rule no longer exists.');
+  }
+
+  // ---------- Errors ----------
+
+  /// Short, readable text for a SnackBar.
+  static String errorMessage(Object e) {
+    if (e is PostgrestException) return e.message;
+    if (e is AuthException) return e.message;
+    return e.toString().replaceFirst('Exception: ', '');
   }
 
   // ---------- Activity log ----------

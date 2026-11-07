@@ -157,17 +157,12 @@ class AppPill extends StatelessWidget {
             ),
             const SizedBox(width: 6),
           ],
-                    Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: foreground,
-              ),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: foreground,
             ),
           ),
         ],
@@ -268,6 +263,185 @@ class SmallActionButton extends StatelessWidget {
       child: Text(label),
     );
   }
+}
+
+const riskLevels = ['Caution', 'Extreme Caution', 'Danger', 'Extreme Danger'];
+
+/// Shared text-field look for the admin forms.
+InputDecoration appInputDecoration({String? label, String? hint, Widget? suffixIcon}) {
+  OutlineInputBorder border(Color c) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: c),
+      );
+  return InputDecoration(
+    labelText: label,
+    hintText: hint,
+    suffixIcon: suffixIcon,
+    filled: true,
+    fillColor: Colors.white,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+    enabledBorder: border(const Color(0xFFE3D3C4)),
+    focusedBorder: border(AppColors.accent),
+    errorBorder: border(AppColors.red),
+    focusedErrorBorder: border(AppColors.red),
+  );
+}
+
+Future<bool> showConfirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  bool danger = false,
+}) async {
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (_) => ConfirmDialog(
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      danger: danger,
+    ),
+  );
+  return result ?? false;
+}
+
+class ConfirmDialog extends StatelessWidget {
+  final String title;
+  final String message;
+  final String confirmLabel;
+  final bool danger;
+
+  const ConfirmDialog({
+    super.key,
+    required this.title,
+    required this.message,
+    required this.confirmLabel,
+    required this.danger,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = danger ? AppColors.red : AppColors.accent;
+    return Dialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: danger ? AppColors.redLight : AppColors.accentLight,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.warning_amber_rounded, color: color),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                title,
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink),
+              ),
+              const SizedBox(height: 8),
+              Text(message, style: const TextStyle(fontSize: 15, color: AppColors.muted, height: 1.4)),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.ink,
+                        side: const BorderSide(color: Color(0xFFE3D3C4)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      ),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(context).pop(true),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: color,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      ),
+                      child: Text(confirmLabel),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 46 -> "46", 46.5 -> "46.5", null -> "".
+String numText(dynamic v) {
+  if (v == null) return '';
+  final n = num.tryParse(v.toString());
+  if (n == null) return v.toString();
+  return n == n.roundToDouble() ? n.toInt().toString() : n.toString();
+}
+
+/// Coordinates with at least 4 and at most 6 decimals, e.g. 14.7011.
+String formatCoord(dynamic v) {
+  final n = num.tryParse(v?.toString() ?? '');
+  if (n == null) return 'N/A';
+  var s = n.toStringAsFixed(6);
+  while (s.endsWith('0') && s.length - s.indexOf('.') - 1 > 4) {
+    s = s.substring(0, s.length - 1);
+  }
+  return s;
+}
+
+/// Time only if it was today, otherwise "Oct 12, 9:40 AM".
+String formatUpdated(dynamic value) {
+  if (value == null) return 'No data yet';
+  final dt = DateTime.tryParse(value.toString())?.toLocal();
+  if (dt == null) return 'N/A';
+  final now = DateTime.now();
+  if (dt.year == now.year && dt.month == now.month && dt.day == now.day) {
+    return formatTime(value);
+  }
+  return '${_months[dt.month - 1].substring(0, 3)} ${dt.day}, ${formatTime(value)}';
+}
+
+/// Reads a Postgres TIME value such as "06:00:00".
+TimeOfDay? parseSqlTime(dynamic v) {
+  final m = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(v?.toString() ?? '');
+  if (m == null) return null;
+  final h = int.parse(m[1]!);
+  final min = int.parse(m[2]!);
+  if (h > 23 || min > 59) return null;
+  return TimeOfDay(hour: h, minute: min);
+}
+
+/// "06:00 AM"
+String formatTimeOfDay(TimeOfDay t) {
+  final h = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
+  final period = t.period == DayPeriod.am ? 'AM' : 'PM';
+  return '${h.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} $period';
+}
+
+/// "06:00:00" for Postgres TIME columns.
+String toSqlTime(TimeOfDay t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:00';
+
+String formatSqlTime(dynamic v) {
+  final t = parseSqlTime(v);
+  return t == null ? 'N/A' : formatTimeOfDay(t);
 }
 
 /// Placeholder body for pages that are not built yet.
