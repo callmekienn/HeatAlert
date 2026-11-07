@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../screens/admin_login.dart';
 import '../services/supabase_service.dart';
@@ -10,7 +12,8 @@ class AdminShell extends StatefulWidget {
   final AdminPage current;
   final String title;
   final String subtitle;
-  final VoidCallback? onRefresh;
+  /// May return a Future; the refresh button spins until it finishes.
+  final FutureOr<void> Function()? onRefresh;
 
   /// When true, Moderators see an "no access" message instead of the page.
   final bool adminOnly;
@@ -122,7 +125,7 @@ class _AdminShellState extends State<AdminShell> {
             onLogout: _logout,
           ),
           const SizedBox(height: 24),
-          if (blocked) const _NoAccess() else widget.builder(context, profile),
+          if (blocked) const _NoAccess() else FadeIn(child: widget.builder(context, profile)),
         ],
       ),
     );
@@ -166,12 +169,12 @@ class _NoAccess extends StatelessWidget {
   }
 }
 
-class _Header extends StatelessWidget {
+class _Header extends StatefulWidget {
   final String title;
   final String subtitle;
   final AdminProfile profile;
-  final VoidCallback? onRefresh;
-  final VoidCallback onLogout;
+  final FutureOr<void> Function()? onRefresh;
+  final Future<void> Function() onLogout;
 
   const _Header({
     required this.title,
@@ -180,6 +183,37 @@ class _Header extends StatelessWidget {
     required this.onRefresh,
     required this.onLogout,
   });
+
+  @override
+  State<_Header> createState() => _HeaderState();
+}
+
+class _HeaderState extends State<_Header> {
+  bool _refreshing = false;
+  bool _loggingOut = false;
+
+  Future<void> _refresh() async {
+    setState(() => _refreshing = true);
+    final started = DateTime.now();
+    try {
+      await widget.onRefresh!();
+    } catch (_) {
+      // The page shows its own error.
+    }
+    // Keep the spinner visible long enough to notice.
+    final left = const Duration(milliseconds: 600) - DateTime.now().difference(started);
+    if (left > Duration.zero) await Future<void>.delayed(left);
+    if (mounted) setState(() => _refreshing = false);
+  }
+
+  Future<void> _logout() async {
+    setState(() => _loggingOut = true);
+    try {
+      await widget.onLogout();
+    } finally {
+      if (mounted) setState(() => _loggingOut = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -191,39 +225,41 @@ class _Header extends StatelessWidget {
       children: [
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
-          child: PageHeader(title: title, subtitle: subtitle),
+          child: PageHeader(title: widget.title, subtitle: widget.subtitle),
         ),
         Wrap(
           spacing: 12,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
-              profile.email,
+              widget.profile.email,
               style: const TextStyle(fontSize: 15, color: AppColors.muted),
             ),
             AppPill(
-              label: profile.role,
+              label: widget.profile.role,
               background: AppColors.accentLight,
               foreground: AppColors.accent,
             ),
-            if (onRefresh != null)
+            if (widget.onRefresh != null)
               IconButton(
-                onPressed: onRefresh,
-                tooltip: 'Refresh data',
-                icon: const Icon(Icons.refresh, color: AppColors.ink),
+                onPressed: _refreshing ? null : _refresh,
+                tooltip: _refreshing ? 'Refreshing...' : 'Refresh data',
+                icon: _refreshing
+                    ? const ButtonSpinner(color: AppColors.accent)
+                    : const Icon(Icons.refresh, color: AppColors.ink),
               ),
             OutlinedButton(
-              onPressed: onLogout,
+              onPressed: _loggingOut ? null : _logout,
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.ink,
                 side: const BorderSide(color: Color(0xFFE3D3C4)),
                 shape: const StadiumBorder(),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                textStyle:
-                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
               ),
-              child: const Text('Logout'),
+              child: _loggingOut
+                  ? const ButtonSpinner(color: AppColors.ink)
+                  : const Text('Logout'),
             ),
           ],
         ),

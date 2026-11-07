@@ -527,3 +527,288 @@ String formatCount(int n) {
   }
   return buf.toString();
 }
+
+/// e.g. "October 10, 10:45 AM" (adds the year when it is not this year).
+String formatDateTime(dynamic value) {
+  if (value == null) return '-';
+  final dt = DateTime.tryParse(value.toString())?.toLocal();
+  if (dt == null) return 'N/A';
+  final year = dt.year == DateTime.now().year ? '' : ', ${dt.year}';
+  return '${_months[dt.month - 1]} ${dt.day}$year, ${formatTime(value)}';
+}
+
+/// e.g. "Oct 10"
+String formatShortDate(DateTime d) => '${_months[d.month - 1].substring(0, 3)} ${d.day}';
+
+/// Green / amber / red / grey badge for delivery and API statuses.
+class DeliveryPill extends StatelessWidget {
+  final String status;
+
+  const DeliveryPill({super.key, required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    switch (status) {
+      case 'Sent':
+      case 'OK':
+      case 'Online':
+        return AppPill(
+          label: status,
+          background: AppColors.greenLight,
+          foreground: AppColors.greenDark,
+          dot: AppColors.green,
+        );
+      case 'Scheduled':
+      case 'Delayed':
+      case 'Degraded':
+        return AppPill(
+          label: status,
+          background: const Color(0xFFFEF3C7),
+          foreground: const Color(0xFF713F12),
+          dot: const Color(0xFFFACC15),
+        );
+      case 'Failed':
+      case 'Error':
+      case 'Offline':
+        return AppPill(
+          label: status,
+          background: AppColors.redLight,
+          foreground: const Color(0xFF991B1B),
+          dot: const Color(0xFFDC2626),
+        );
+      default:
+        return AppPill(
+          label: status,
+          background: const Color(0xFFEDE7E1),
+          foreground: const Color(0xFF57534E),
+          dot: const Color(0xFF9CA3AF),
+        );
+    }
+  }
+}
+
+/// A radio-style choice (round indicator + label).
+class RadioOption extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const RadioOption({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+              size: 20,
+              color: selected ? AppColors.accent : AppColors.muted,
+            ),
+            const SizedBox(width: 8),
+            Text(label, style: const TextStyle(fontSize: 15, color: AppColors.ink)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Showing 1-10 of 42" with Prev / Next.
+class PagerBar extends StatelessWidget {
+  final int page;
+  final int pageSize;
+  final int total;
+  final ValueChanged<int> onPage;
+
+  const PagerBar({
+    super.key,
+    required this.page,
+    required this.pageSize,
+    required this.total,
+    required this.onPage,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (total == 0) return const SizedBox.shrink();
+    final pages = (total + pageSize - 1) ~/ pageSize;
+    final from = page * pageSize + 1;
+    final end = (page + 1) * pageSize;
+    final to = end > total ? total : end;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Showing $from\u2013$to of ${formatCount(total)}',
+              style: const TextStyle(color: AppColors.muted),
+            ),
+          ),
+          TextButton(
+            onPressed: page > 0 ? () => onPage(page - 1) : null,
+            child: const Text('Prev'),
+          ),
+          Text('Page ${page + 1} of $pages', style: const TextStyle(color: AppColors.muted)),
+          TextButton(
+            onPressed: page + 1 < pages ? () => onPage(page + 1) : null,
+            child: const Text('Next'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------- Loading and feedback ----------
+
+/// Pulsing grey bars shown in place of a table while its data loads.
+class TableSkeleton extends StatefulWidget {
+  final int rows;
+
+  const TableSkeleton({super.key, this.rows = 5});
+
+  @override
+  State<TableSkeleton> createState() => _TableSkeletonState();
+}
+
+class _TableSkeletonState extends State<TableSkeleton> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
+      ..repeat(reverse: true);
+    _opacity = Tween<double>(begin: 0.4, end: 1).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bar(double? width) => Container(
+          width: width,
+          height: 16,
+          decoration: BoxDecoration(
+            color: const Color(0xFFEFE4D9),
+            borderRadius: BorderRadius.circular(8),
+          ),
+        );
+
+    return Semantics(
+      label: 'Loading',
+      child: FadeTransition(
+        opacity: _opacity,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              for (var i = 0; i < widget.rows; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
+                    children: [
+                      Expanded(flex: 3, child: bar(null)),
+                      const SizedBox(width: 24),
+                      Expanded(flex: 2, child: bar(null)),
+                      const SizedBox(width: 24),
+                      Expanded(flex: 2, child: bar(null)),
+                      const SizedBox(width: 24),
+                      Expanded(flex: 1, child: bar(null)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Fades its child in once, the first time it appears.
+class FadeIn extends StatelessWidget {
+  final Widget child;
+
+  const FadeIn({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+      builder: (context, value, child) => Opacity(opacity: value, child: child),
+      child: child,
+    );
+  }
+}
+
+/// Small spinner for buttons that are working.
+class ButtonSpinner extends StatelessWidget {
+  final Color color;
+
+  const ButtonSpinner({super.key, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 20,
+      width: 20,
+      child: CircularProgressIndicator(strokeWidth: 2, color: color),
+    );
+  }
+}
+
+/// Floating message with an icon: green for success, red for errors.
+void showAppSnack(BuildContext context, String message, {bool error = false}) {
+  final width = MediaQuery.of(context).size.width;
+  final wide = width > 452;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        width: wide ? 420 : null,
+        margin: wide ? null : const EdgeInsets.all(16),
+        backgroundColor: error ? AppColors.red : AppColors.greenDark,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        duration: Duration(seconds: error ? 5 : 3),
+        content: Row(
+          children: [
+            Icon(
+              error ? Icons.error_outline : Icons.check_circle_outline,
+              color: Colors.white,
+              size: 22,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+}

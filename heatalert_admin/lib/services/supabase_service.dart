@@ -36,6 +36,13 @@ class UsersPage {
   const UsersPage({required this.rows, required this.total});
 }
 
+class LogsPage {
+  final List<Map<String, dynamic>> rows;
+  final int total;
+
+  const LogsPage({required this.rows, required this.total});
+}
+
 class SupabaseService {
   // Read lazily so widgets can be built in tests before Supabase is initialized.
   SupabaseClient get _db => Supabase.instance.client;
@@ -380,12 +387,183 @@ class SupabaseService {
     if (res.isEmpty) throw Exception('Not allowed, or the rule no longer exists.');
   }
 
+  // ---------- Alerts ----------
+
+  /// Newest first (alert_id grows with every new alert).
+  Future<List<Map<String, dynamic>>> getAlerts() async {
+    final rows = await _db
+        .from('alerts')
+        .select('alert_id, alert_type, channel, risk_level, message, status, '
+            'target_user_type, scheduled_at, sent_at, areas(name)')
+        .order('alert_id', ascending: false)
+        .limit(200);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  /// [status] is 'Draft', 'Scheduled' or 'Sent'. [areaId] / [targetUserType]
+  /// null means every area / every user group.
+  Future<void> createManualAlert({
+    int? areaId,
+    String? targetUserType,
+    required String channel,
+    required String message,
+    required String status,
+    DateTime? scheduledAt,
+  }) async {
+    await _db.from('alerts').insert({
+      'alert_type': 'Manual',
+      'channel': channel,
+      'area_id': areaId,
+      'target_user_type': targetUserType,
+      'message': message,
+      'status': status,
+      'scheduled_at': scheduledAt?.toUtc().toIso8601String(),
+      'sent_at': status == 'Sent' ? DateTime.now().toUtc().toIso8601String() : null,
+    });
+  }
+
+  /// Sends a saved draft or a scheduled manual alert right away.
+  Future<void> sendAlertNow(int alertId) async {
+    final res = await _db
+        .from('alerts')
+        .update({
+          'status': 'Sent',
+          'sent_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .eq('alert_id', alertId)
+        .eq('alert_type', 'Manual')
+        .inFilter('status', ['Draft', 'Scheduled'])
+        .select('alert_id');
+    if (res.isEmpty) throw Exception('This alert can no longer be sent.');
+  }
+
+  /// Only drafts and scheduled alerts can be deleted; sent alerts stay as history.
+  Future<void> deleteUnsentAlert(int alertId) async {
+    final res = await _db
+        .from('alerts')
+        .delete()
+        .eq('alert_id', alertId)
+        .eq('alert_type', 'Manual')
+        .inFilter('status', ['Draft', 'Scheduled'])
+        .select('alert_id');
+    if (res.isEmpty) throw Exception('This alert can no longer be deleted.');
+  }
+
+  // ---------- Weather API status ----------
+
+  /// Every area with its cached reading (null when nothing is cached yet).
+  Future<List<Map<String, dynamic>>> getWeatherOverview() async {
+    final rows = await _db
+        .from('areas')
+        .select('area_id, name, weather_cache(temperature, humidity, heat_index, '
+            'risk_level, last_update, status, error_message)')
+        .order('name');
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  /// The embedded weather_cache comes back as a map (1:1) or a list.
+  static Map<String, dynamic>? weatherOf(Map<String, dynamic> area) {
+    final w = area['weather_cache'];
+    if (w is Map) return Map<String, dynamic>.from(w);
+    if (w is List && w.isNotEmpty && w.first is Map) {
+      return Map<String, dynamic>.from(w.first as Map);
+    }
+    return null;
+  }
+
+  /// Online / Degraded / Offline / No data, from the cached statuses.
+  static String overallWeatherStatus(List<Map<String, dynamic>> areas) {
+    final statuses = [
+      for (final a in areas)
+        if (weatherOf(a) != null) weatherOf(a)!['status']?.toString(),
+    ];
+    if (statuses.isEmpty) return 'No data';
+    if (statuses.every((s) => s == 'Error')) return 'Offline';
+    if (statuses.any((s) => s == 'Error' || s == 'Delayed')) return 'Degraded';
+    return 'Online';
+  }
+
+  /// Newest last_update among readings whose status is OK, or null.
+  static String? lastSuccessfulFetch(List<Map<String, dynamic>> areas) {
+    DateTime? best;
+    String? bestText;
+    for (final a in areas) {
+      final w = weatherOf(a);
+      if (w == null || w['status'] != 'OK') continue;
+      final t = DateTime.tryParse(w['last_update']?.toString() ?? '');
+      if (t != null && (best == null || t.isAfter(best))) {
+        best = t;
+        bestText = w['last_update'].toString();
+      }
+    }
+    return bestText;
+  }
+
+  // ---------- Heat index logs and activity logs ----------
+
+  PostgrestFilterBuilder<T> _applyLogFilters<T>(
+    PostgrestFilterBuilder<T> q,
+    DateTime? from,
+    DateTime? to,
+    int? areaId,
+  ) {
+    var r = q;
+    if (areaId != null) r = r.eq('area_id', areaId);
+    if (from != null) {
+      r = r.gte('recorded_at', DateTime(from.year, from.month, from.day).toUtc().toIso8601String());
+    }
+    if (to != null) {
+      // "To" is a whole day, so stop at the start of the next one.
+      r = r.lt('recorded_at', DateTime(to.year, to.month, to.day + 1).toUtc().toIso8601String());
+    }
+    return r;
+  }
+
+  /// Newest first, up to [maxRows] (the server returns at most 1000 per request).
+  Future<List<Map<String, dynamic>>> getHeatLogs({
+    DateTime? from,
+    DateTime? to,
+    int? areaId,
+    int maxRows = 5000,
+  }) async {
+    const chunk = 1000;
+    final out = <Map<String, dynamic>>[];
+    var start = 0;
+    while (out.length < maxRows) {
+      final rows = await _applyLogFilters(
+        _db
+            .from('heat_index_logs')
+            .select('heat_idx_id, temperature, humidity, heat_index, risk_level, recorded_at, areas(name)'),
+        from,
+        to,
+        areaId,
+      ).order('recorded_at', ascending: false).order('heat_idx_id', ascending: false).range(start, start + chunk - 1);
+      out.addAll(List<Map<String, dynamic>>.from(rows));
+      if (rows.length < chunk) break;
+      start += chunk;
+    }
+    return out.length > maxRows ? out.sublist(0, maxRows) : out;
+  }
+
+  /// Admins only (row level security hides activity logs from moderators).
+  Future<LogsPage> getActivityLogs({int page = 0, int pageSize = 8}) async {
+    final from = page * pageSize;
+    final count = await _db.from('activity_logs').select('act_logs_id').count(CountOption.exact);
+    final rows = await _db
+        .from('activity_logs')
+        .select('act_logs_id, action, target, created_at, profiles(email)')
+        .order('created_at', ascending: false)
+        .range(from, from + pageSize - 1);
+    return LogsPage(rows: List<Map<String, dynamic>>.from(rows), total: count.count);
+  }
+
   // ---------- Errors ----------
 
   /// Short, readable text for a SnackBar.
   static String errorMessage(Object e) {
     if (e is PostgrestException) return e.message;
     if (e is AuthException) return e.message;
+    if (e is UnsupportedError) return e.message ?? 'Not supported here.';
     return e.toString().replaceFirst('Exception: ', '');
   }
 

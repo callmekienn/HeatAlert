@@ -45,11 +45,11 @@ class _RulesScreenState extends State<RulesScreen> {
   }
 
   void _reload() {
-  final next = _service.getRecommendations();
-  setState(() {
-    _rulesFuture = next;
-  });
-}
+    final next = _service.getRecommendations();
+    setState(() {
+      _rulesFuture = next;
+    });
+  }
 
   // ---------- Form ----------
 
@@ -132,17 +132,14 @@ class _RulesScreenState extends State<RulesScreen> {
       _cancelEdit();
       _reload();
     } catch (e) {
-      if (mounted) _snack(SupabaseService.errorMessage(e));
+      if (mounted) _snack(SupabaseService.errorMessage(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _snack(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
+  void _snack(String message, {bool error = false}) =>
+      showAppSnack(context, message, error: error);
 
   // ---------- Build ----------
 

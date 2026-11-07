@@ -50,11 +50,11 @@ class _AreasScreenState extends State<AreasScreen> {
   }
 
   void _reload() {
-  final next = _loadAreas();
-  setState(() {
-    _areasFuture = next;
-  });
-}
+    final next = _loadAreas();
+    setState(() {
+      _areasFuture = next;
+    });
+  }
 
   // ---------- Form ----------
 
@@ -103,7 +103,7 @@ class _AreasScreenState extends State<AreasScreen> {
       _clearForm();
       _reload();
     } catch (e) {
-      if (mounted) _snack(SupabaseService.errorMessage(e));
+      if (mounted) _snack(SupabaseService.errorMessage(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -130,17 +130,14 @@ class _AreasScreenState extends State<AreasScreen> {
       if (_editing != null && _editing!['area_id'] == area['area_id']) _clearForm();
       _reload();
     } catch (e) {
-      if (mounted) _snack(SupabaseService.errorMessage(e));
+      if (mounted) _snack(SupabaseService.errorMessage(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _snack(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
+  void _snack(String message, {bool error = false}) =>
+      showAppSnack(context, message, error: error);
 
   // ---------- Build ----------
 

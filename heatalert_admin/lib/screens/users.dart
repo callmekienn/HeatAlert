@@ -231,12 +231,12 @@ class _UsersScreenState extends State<UsersScreen> {
                 bottom: BorderSide(color: AppColors.border),
               ),
               columnWidths: const {
-                0: FlexColumnWidth(3.2),
+                0: FlexColumnWidth(2.2),
                 1: FlexColumnWidth(2.4),
                 2: FlexColumnWidth(1.6),
-                3: FlexColumnWidth(1.7),
-                4: FlexColumnWidth(2.5),
-                5: FlexColumnWidth(3.7),
+                3: FlexColumnWidth(1.3),
+                4: FlexColumnWidth(1.8),
+                5: FlexColumnWidth(3.4),
               },
               children: [
                 _buildTableHeader(['Name', 'Email', 'User type', 'Status', 'Registered', 'Actions']),
@@ -457,17 +457,14 @@ class _UsersScreenState extends State<UsersScreen> {
       _snack(successMessage);
       _reload();
     } catch (e) {
-      if (mounted) _snack(SupabaseService.errorMessage(e));
+      if (mounted) _snack(SupabaseService.errorMessage(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _snack(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
+  void _snack(String message, {bool error = false}) =>
+      showAppSnack(context, message, error: error);
 
   Future<bool> _confirm({
     required String title,

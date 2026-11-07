@@ -171,17 +171,14 @@ class _ThresholdsScreenState extends State<ThresholdsScreen> {
       _snack('Thresholds saved.');
       await _load();
     } catch (e) {
-      if (mounted) _snack(SupabaseService.errorMessage(e));
+      if (mounted) _snack(SupabaseService.errorMessage(e), error: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
-  void _snack(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
+  void _snack(String message, {bool error = false}) =>
+      showAppSnack(context, message, error: error);
 
   // ---------- Build ----------
 

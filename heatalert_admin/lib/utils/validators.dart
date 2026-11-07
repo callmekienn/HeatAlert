@@ -129,3 +129,42 @@ List<String> validateThresholds(List<ThresholdDraft> drafts) {
   }
   return problems;
 }
+
+// ---------- Alerts and reports ----------
+
+const alertMessageMaxPush = 300;
+const alertMessageMaxSms = 160;
+
+/// Largest message allowed for a channel ('Push' or 'SMS').
+int alertMessageLimit(String? channel) =>
+    channel == 'SMS' ? alertMessageMaxSms : alertMessageMaxPush;
+
+String? validateAlertMessage(String? value, String? channel) {
+  final t = value?.trim() ?? '';
+  if (t.isEmpty) return 'Enter the alert message.';
+  final max = alertMessageLimit(channel);
+  if (t.length > max) {
+    return 'Message is too long ($max characters max for ${channel == 'SMS' ? 'SMS' : 'push'}).';
+  }
+  return null;
+}
+
+/// A scheduled alert must be at least a minute in the future.
+String? validateScheduledAt(DateTime? value, {DateTime? now}) {
+  if (value == null) return 'Pick a date and time.';
+  final current = now ?? DateTime.now();
+  if (!value.isAfter(current.add(const Duration(minutes: 1)))) {
+    return 'Pick a time in the future.';
+  }
+  return null;
+}
+
+/// Report filter: "To" can't be earlier than "From". Either may be empty.
+String? validateDateRange(DateTime? from, DateTime? to) {
+  if (from != null && to != null) {
+    final f = DateTime(from.year, from.month, from.day);
+    final t = DateTime(to.year, to.month, to.day);
+    if (t.isBefore(f)) return 'The "To" date can\'t be earlier than the "From" date.';
+  }
+  return null;
+}
