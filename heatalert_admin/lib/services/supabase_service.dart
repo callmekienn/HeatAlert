@@ -82,6 +82,28 @@ class SupabaseService {
     return profile;
   }
 
+  // ---------- Settings (own account) ----------
+
+  /// Updates the signed-in admin's own display name (allowed by profiles_update;
+  /// role, status and email stay admin-controlled by the database trigger).
+  Future<AdminProfile> updateMyName(String name) async {
+    final uid = currentUserId;
+    if (uid == null) throw Exception('You are signed out.');
+    final rows = await _db
+        .from('profiles')
+        .update({'name': name.trim()})
+        .eq('user_id', uid)
+        .select('user_id, name, email, role, status');
+    if (rows.isEmpty) throw Exception('Could not save your changes.');
+    final profile = AdminProfile.fromMap(rows.first);
+    cachedProfile = profile;
+    return profile;
+  }
+
+  Future<void> changeMyPassword(String newPassword) async {
+    await _db.auth.updateUser(UserAttributes(password: newPassword));
+  }
+
   // ---------- Dashboard ----------
 
   /// Active app users (admins and moderators are not counted).

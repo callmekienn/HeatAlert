@@ -112,8 +112,11 @@ class _AdminShellState extends State<AdminShell> {
 
     final blocked = widget.adminOnly && !profile.isAdmin;
 
+    final compact = isCompactWidth(MediaQuery.sizeOf(context).width);
+    final side = compact ? 20.0 : 32.0;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(32, 28, 32, 32),
+      padding: EdgeInsets.fromLTRB(side, 28, side, 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

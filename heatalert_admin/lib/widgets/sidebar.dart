@@ -78,6 +78,13 @@ void openAdminPage(BuildContext context, AdminPage page) {
   );
 }
 
+/// Below this window width the sidebar shrinks to an icon-only rail so the
+/// page content keeps enough room.
+const double sidebarCompactBreakpoint = 1100;
+
+/// Whether a window of [width] pixels uses the compact (icon-only) sidebar.
+bool isCompactWidth(double width) => width < sidebarCompactBreakpoint;
+
 class Sidebar extends StatelessWidget {
   final AdminPage current;
 
@@ -93,23 +100,28 @@ class Sidebar extends StatelessWidget {
         ? _navItems.where((i) => !i.adminOnly).toList()
         : _navItems;
 
+    final compact = isCompactWidth(MediaQuery.sizeOf(context).width);
+
     return Container(
-      width: 260,
+      width: compact ? 76 : 260,
       color: AppColors.sidebar,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 28, 20, 24),
-            child: _Brand(),
+          Padding(
+            padding: compact
+                ? const EdgeInsets.fromLTRB(16, 28, 16, 24)
+                : const EdgeInsets.fromLTRB(20, 28, 20, 24),
+            child: _Brand(compact: compact),
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 14),
               children: [
                 for (final item in items)
                   _NavTile(
                     item: item,
+                    compact: compact,
                     selected: item.page == current,
                     onTap: () {
                       if (item.page != current) {
@@ -127,7 +139,8 @@ class Sidebar extends StatelessWidget {
 }
 
 class _Brand extends StatelessWidget {
-  const _Brand();
+  final bool compact;
+  const _Brand({this.compact = false});
 
   @override
   Widget build(BuildContext context) {
@@ -142,7 +155,8 @@ class _Brand extends StatelessWidget {
           ),
           child: const Icon(Icons.wb_sunny_outlined, color: Colors.white),
         ),
-        const SizedBox(width: 12),
+        if (!compact) const SizedBox(width: 12),
+        if (!compact)
         const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -174,17 +188,24 @@ class _Brand extends StatelessWidget {
 class _NavTile extends StatelessWidget {
   final _NavItem item;
   final bool selected;
+  final bool compact;
   final VoidCallback onTap;
 
   const _NavTile({
     required this.item,
     required this.selected,
     required this.onTap,
+    this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    final icon = Icon(
+      item.icon,
+      size: 22,
+      color: selected ? Colors.white : const Color(0xFFE9D8C8),
+    );
+    final tile = Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
         color: selected ? AppColors.accent : Colors.transparent,
@@ -195,30 +216,30 @@ class _NavTile extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            child: Row(
-              children: [
-                Icon(
-                  item.icon,
-                  size: 22,
-                  color: selected ? Colors.white : const Color(0xFFE9D8C8),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    item.label,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: selected ? Colors.white : const Color(0xFFF3E6DA),
-                    ),
+            child: compact
+                ? Center(child: icon)
+                : Row(
+                    children: [
+                      icon,
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          item.label,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: selected ? Colors.white : const Color(0xFFF3E6DA),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
     );
+    // The rail has no text, so the label moves into a tooltip.
+    return compact ? Tooltip(message: item.label, child: tile) : tile;
   }
 }

@@ -168,3 +168,29 @@ String? validateDateRange(DateTime? from, DateTime? to) {
   }
   return null;
 }
+
+// ---------- Settings (account) ----------
+
+/// profiles.name is NOT NULL.
+String? validateFullName(String? value) {
+  final v = (value ?? '').trim();
+  if (v.isEmpty) return 'Enter your full name.';
+  if (v.length < 2) return 'Name is too short.';
+  if (v.length > 80) return 'Name must be 80 characters or fewer.';
+  return null;
+}
+
+const int minPasswordLength = 8;
+
+String? validateNewPassword(String? value) {
+  final v = value ?? '';
+  if (v.isEmpty) return 'Enter a new password.';
+  if (v.length < minPasswordLength) return 'Use at least $minPasswordLength characters.';
+  return null;
+}
+
+String? validateConfirmPassword(String? value, String newPassword) {
+  if ((value ?? '').isEmpty) return 'Confirm your new password.';
+  if (value != newPassword) return 'Passwords do not match.';
+  return null;
+}
