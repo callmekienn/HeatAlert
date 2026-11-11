@@ -1,64 +1,87 @@
 import 'package:flutter/material.dart';
-import '../mock_auth.dart';
-import 'login_screen.dart';
+import '../services/location_service.dart';
+import '../services/weather_service.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
-  static const Color primaryRust = Color(0xFFC04000);
-  static const Color dangerRed = Color(0xFFC62828);
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
   static const Color creamBg = Color(0xFFFBF8F2);
-  static const Color cardBg = Colors.white;
+  static const Color primaryRust = Color(0xFFC04000);
   static const Color textDark = Color(0xFF1E1E1E);
   static const Color textMuted = Color(0xFF6B6661);
-  static const Color adviceBg = Color(0xFFFDF0E2);
-  static const Color borderSubtle = Color(0xFFE2DDD5);
+  static const Color cardBg = Colors.white;
+  static const Color borderSubtle = Color(0xFFEAE3D6);
 
-  void _handleLogout(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Log out',
-          style: TextStyle(fontWeight: FontWeight.bold, color: textDark),
-        ),
-        content: const Text(
-          'Are you sure you want to log out?',
-          style: TextStyle(color: textMuted),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: textMuted)),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              MockAuthService.currentUser = null;
+  // Dynamic state variables
+  String _areaName = 'Meycauayan, Bulacan';
+  bool _isLoading = false;
+  HeatData? _currentHeat;
+  String _lastUpdated = 'Just now';
 
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (context) => const LoginScreen()),
-                (route) => false,
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: dangerRed,
-              elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            child: const Text('Log out', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
+  @override
+  void initState() {
+    super.initState();
+    _fetchLocationAndWeather();
+  }
+
+  Future<void> _fetchLocationAndWeather() async {
+    setState(() => _isLoading = true);
+
+    String resolvedArea = 'Meycauayan, Bulacan';
+
+    try {
+      final LocationResult locResult = await LocationService.getAreaDetails();
+      resolvedArea = locResult.areaName;
+    } catch (_) {
+      resolvedArea = 'Meycauayan, Bulacan';
+    }
+
+    try {
+      final HeatData weatherData = await WeatherService.fetchCurrentConditions(resolvedArea);
+      final now = DateTime.now();
+      final minuteFormatted = now.minute.toString().padLeft(2, '0');
+      final period = now.hour >= 12 ? 'PM' : 'AM';
+      final hour12 = now.hour > 12 ? now.hour - 12 : (now.hour == 0 ? 12 : now.hour);
+
+      if (!mounted) return;
+      setState(() {
+        _areaName = resolvedArea;
+        _currentHeat = weatherData;
+        _lastUpdated = '$hour12:$minuteFormatted $period';
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+    }
+  }
+
+  // Helper para sa kulay depende sa Risk Level
+  Color _getRiskColor(String level) {
+    switch (level) {
+      case 'CAUTION':
+        return const Color(0xFFF4C414);
+      case 'EXTREME CAUTION':
+        return const Color(0xFFF39237);
+      case 'DANGER':
+        return const Color(0xFFC62828);
+      case 'EXTREME DANGER':
+        return const Color(0xFF5E1324);
+      default:
+        return const Color(0xFFC62828);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final userName = MockAuthService.currentUser?.fullName;
+    final heat = _currentHeat ??
+        WeatherService.calculateHeatIndex(tempC: 35.0, humidity: 62.0);
+    final riskColor = _getRiskColor(heat.riskLevel);
 
     return Scaffold(
       backgroundColor: creamBg,
@@ -68,97 +91,62 @@ class HomeScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Good afternoon!',
-                          style: TextStyle(
-                            fontSize: 32,
-                            fontWeight: FontWeight.w800,
-                            color: textDark,
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                        if (userName != null) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            'Hi, $userName',
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: primaryRust,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Log out',
-                    onPressed: () => _handleLogout(context),
-                    icon: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: borderSubtle),
-                      ),
-                      child: const Icon(
-                        Icons.logout_rounded,
-                        color: primaryRust,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 8),
+              const Text(
+                'Good afternoon!',
+                style: TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.w800,
+                  color: textDark,
+                  letterSpacing: -0.5,
+                ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
+
+              // Location chip
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(24),
                   border: Border.all(color: borderSubtle),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    Icon(Icons.location_on_outlined, size: 18, color: primaryRust),
-                    SizedBox(width: 6),
-                    Text(
+                  children: [
+                    const Icon(Icons.location_on_outlined, size: 18, color: primaryRust),
+                    const SizedBox(width: 6),
+                    const Text(
                       'Current area: ',
-                      style: TextStyle(color: textMuted, fontSize: 13),
+                      style: TextStyle(color: textMuted, fontSize: 13, fontWeight: FontWeight.w500),
                     ),
-                    Text(
-                      'Meycauayan, Bulacan',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: textDark,
-                        fontSize: 13,
+                    if (_isLoading)
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: primaryRust),
+                      )
+                    else
+                      Text(
+                        _areaName,
+                        style: const TextStyle(
+                          color: textDark,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
               const SizedBox(height: 20),
+
+              // Heat Index Card
               Container(
                 padding: const EdgeInsets.all(22.0),
                 decoration: BoxDecoration(
                   color: cardBg,
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: borderSubtle),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,26 +159,28 @@ class HomeScreen extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: 1.1,
+                            letterSpacing: 0.8,
                             color: textMuted,
                           ),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                           decoration: BoxDecoration(
-                            color: dangerRed,
+                            color: riskColor,
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Row(
-                            children: const [
-                              Icon(Icons.warning_rounded, color: Colors.white, size: 14),
-                              SizedBox(width: 4),
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.warning_rounded, color: Colors.white, size: 15),
+                              const SizedBox(width: 6),
                               Text(
-                                'DANGER',
-                                style: TextStyle(
+                                heat.riskLevel,
+                                style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 12,
+                                  letterSpacing: 0.5,
                                 ),
                               ),
                             ],
@@ -201,13 +191,13 @@ class HomeScreen extends StatelessWidget {
                     const SizedBox(height: 10),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
+                      children: [
                         Text(
-                          '46',
+                          '${heat.heatIndex}',
                           style: TextStyle(
-                            fontSize: 72,
+                            fontSize: 76,
                             fontWeight: FontWeight.w900,
-                            color: dangerRed,
+                            color: riskColor,
                             height: 1.0,
                           ),
                         ),
@@ -216,65 +206,73 @@ class HomeScreen extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 32,
                             fontWeight: FontWeight.bold,
-                            color: dangerRed,
+                            color: riskColor,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Heat cramps and heat exhaustion are likely. Heat stroke is possible with continued exposure.',
-                      style: TextStyle(
+                    const SizedBox(height: 14),
+                    Text(
+                      heat.description,
+                      style: const TextStyle(
                         fontSize: 14,
                         color: textDark,
-                        height: 1.4,
+                        height: 1.45,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 22),
+
+                    // Multi-level severity segmented track
                     Row(
                       children: [
-                        _buildSeverityBar(const Color(0xFFFBC02D), 'Caution', false),
+                        _buildTrackSegment('Caution', const Color(0xFFF4C414), heat.riskLevel == 'CAUTION'),
                         const SizedBox(width: 6),
-                        _buildSeverityBar(const Color(0xFFFB8C00), 'Extreme\nCaution', false),
+                        _buildTrackSegment('Extreme\nCaution', const Color(0xFFF39237), heat.riskLevel == 'EXTREME CAUTION'),
                         const SizedBox(width: 6),
-                        _buildSeverityBar(dangerRed, 'Danger', true),
+                        _buildTrackSegment('Danger', const Color(0xFFC62828), heat.riskLevel == 'DANGER'),
                         const SizedBox(width: 6),
-                        _buildSeverityBar(const Color(0xFF5C1D24), 'Extreme\nDanger', false),
+                        _buildTrackSegment('Extreme\nDanger', const Color(0xFF5E1324), heat.riskLevel == 'EXTREME DANGER'),
                       ],
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 16),
+
+              // Dynamic Temperature and Humidity Tiles
               Row(
                 children: [
                   Expanded(
-                    child: _buildMetricCard(
+                    child: _buildMetricTile(
                       icon: Icons.thermostat_outlined,
-                      iconBg: const Color(0xFFFFEBEE),
-                      iconColor: dangerRed,
-                      title: 'Temperature',
-                      value: '35°C',
+                      iconBg: const Color(0xFFFFECE5),
+                      iconColor: const Color(0xFFD35400),
+                      label: 'Temperature',
+                      value: '${heat.temperature.toStringAsFixed(0)}°C',
                     ),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: _buildMetricCard(
+                    child: _buildMetricTile(
                       icon: Icons.water_drop_outlined,
-                      iconBg: const Color(0xFFE1F5FE),
-                      iconColor: const Color(0xFF0288D1),
-                      title: 'Humidity',
-                      value: '62%',
+                      iconBg: const Color(0xFFE4F3FA),
+                      iconColor: const Color(0xFF2980B9),
+                      label: 'Humidity',
+                      value: '${heat.humidity.toStringAsFixed(0)}%',
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 16),
+
+              // AI Safety Advice Box (Dynamic base sa heat.adviceList)
               Container(
-                padding: const EdgeInsets.all(18),
+                padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: adviceBg,
-                  borderRadius: BorderRadius.circular(20),
+                  color: const Color(0xFFFEEFD9),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: const Color(0xFFFADDC1)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -285,94 +283,65 @@ class HomeScreen extends StatelessWidget {
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
                             color: primaryRust,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Icon(Icons.lightbulb_outline, color: Colors.white, size: 20),
                         ),
                         const SizedBox(width: 12),
                         const Text(
                           'AI safety advice',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: textDark,
-                          ),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: textDark),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    _buildAdviceItem('Drink water regularly.'),
-                    const SizedBox(height: 8),
-                    _buildAdviceItem('Reduce strenuous outdoor activity during peak heat.'),
+                    const SizedBox(height: 16),
+                    ...heat.adviceList.map((tip) => Padding(
+                          padding: const EdgeInsets.only(bottom: 10.0),
+                          child: _buildAdviceRow(tip),
+                        )),
                   ],
                 ),
               ),
               const SizedBox(height: 20),
+
+              // Refresh Conditions Trigger
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Last updated: 2:10 PM',
-                    style: TextStyle(color: textMuted, fontSize: 13),
+                  Text(
+                    'Last updated: $_lastUpdated',
+                    style: const TextStyle(color: textMuted, fontSize: 13, fontWeight: FontWeight.w500),
                   ),
                   OutlinedButton.icon(
-                    onPressed: () {},
-                    icon: const Icon(Icons.refresh, size: 18, color: primaryRust),
+                    onPressed: _isLoading ? null : _fetchLocationAndWeather,
+                    icon: _isLoading
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: primaryRust),
+                          )
+                        : const Icon(Icons.refresh, size: 18, color: primaryRust),
                     label: const Text(
                       'Refresh conditions',
-                      style: TextStyle(
-                        color: primaryRust,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                      ),
+                      style: TextStyle(color: primaryRust, fontWeight: FontWeight.w800, fontSize: 13),
                     ),
                     style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: primaryRust, width: 1.5),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      side: const BorderSide(color: primaryRust, width: 2),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
             ],
           ),
         ),
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: 0,
-        backgroundColor: Colors.white,
-        selectedItemColor: primaryRust,
-        unselectedItemColor: textMuted,
-        showUnselectedLabels: true,
-        type: BottomNavigationBarType.fixed,
-        selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-        unselectedLabelStyle: const TextStyle(fontSize: 12),
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_filled),
-            label: 'Home',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.access_time),
-            label: 'Safe Hours',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.notifications_none),
-            label: 'Alerts',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.tune),
-            label: 'Settings',
-          ),
-        ],
-      ),
     );
   }
 
-  static Widget _buildSeverityBar(Color color, String label, bool isSelected) {
+  static Widget _buildTrackSegment(String label, Color color, bool isActive) {
     return Expanded(
       child: Column(
         children: [
@@ -386,14 +355,14 @@ class HomeScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
-              if (isSelected)
+              if (isActive)
                 Container(
-                  width: 16,
-                  height: 16,
+                  width: 15,
+                  height: 15,
                   decoration: BoxDecoration(
                     color: Colors.white,
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.black, width: 3),
+                    border: Border.all(color: textDark, width: 3.5),
                   ),
                 ),
             ],
@@ -414,18 +383,18 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  static Widget _buildMetricCard({
+  static Widget _buildMetricTile({
     required IconData icon,
     required Color iconBg,
     required Color iconColor,
-    required String title,
+    required String label,
     required String value,
   }) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(color: borderSubtle),
       ),
       child: Row(
@@ -436,25 +405,15 @@ class HomeScreen extends StatelessWidget {
               color: iconBg,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(icon, color: iconColor, size: 24),
+            child: Icon(icon, color: iconColor, size: 22),
           ),
           const SizedBox(width: 12),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: const TextStyle(color: textMuted, fontSize: 12),
-              ),
+              Text(label, style: const TextStyle(color: textMuted, fontSize: 12, fontWeight: FontWeight.w500)),
               const SizedBox(height: 2),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: textDark,
-                ),
-              ),
+              Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: textDark)),
             ],
           ),
         ],
@@ -462,20 +421,16 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  static Widget _buildAdviceItem(String text) {
+  static Widget _buildAdviceRow(String text) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.check, size: 18, color: dangerRed),
-        const SizedBox(width: 8),
+        const Icon(Icons.check, size: 18, color: Color(0xFFC62828)),
+        const SizedBox(width: 10),
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: textDark,
-            ),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: textDark, height: 1.3),
           ),
         ),
       ],
