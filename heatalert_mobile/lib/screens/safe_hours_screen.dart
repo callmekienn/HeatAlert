@@ -87,7 +87,7 @@ class _SafeHoursScreenState extends State<SafeHoursScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_heatData == null) {
+    if (_heatData == null || _heatData!.hourlyForecast.isEmpty) {
       return Scaffold(
         backgroundColor: creamBg,
         body: Center(
