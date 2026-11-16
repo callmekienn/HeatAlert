@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/location_service.dart';
 import '../services/reminder_service.dart';
 import '../services/weather_service.dart';
@@ -54,31 +53,15 @@ class _SafeHoursScreenState extends State<SafeHoursScreen> {
 
     try {
       final data = await WeatherService.fetchCurrentConditions(area);
-      final user = Supabase.instance.client.auth.currentUser;
-      String? userStart;
-      String? userEnd;
-
-      if (user != null) {
-        final profile = await Supabase.instance.client
-            .from('profiles')
-            .select('schedule_start, schedule_end')
-            .eq('user_id', user.id)
-            .maybeSingle();
-        if (profile != null) {
-          userStart = profile['schedule_start']?.toString();
-          userEnd = profile['schedule_end']?.toString();
-        }
-      }
-
       if (!mounted) return;
       setState(() {
         _heatData = data;
-        _safeBeforeLabel = 'Before ${_formatSqlTimeTo12Hr(userStart ?? data.safeStartTime)}';
-        _safeAfterLabel = 'After ${_formatSqlTimeTo12Hr(userEnd ?? data.safeEndTime)}';
+        _safeBeforeLabel = 'Before ${_formatSqlTimeTo12Hr(data.safeStartTime)}';
+        _safeAfterLabel = 'After ${_formatSqlTimeTo12Hr(data.safeEndTime)}';
         _isLoading = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) setState(() { _heatData = null; _isLoading = false; });
     }
   }
 
@@ -104,15 +87,33 @@ class _SafeHoursScreenState extends State<SafeHoursScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final points = (_heatData != null && _heatData!.hourlyForecast.isNotEmpty)
-        ? _heatData!.hourlyForecast
-        : [
-            HourlyForecastPoint(timeLabel: '9 AM', heatIndex: 32, riskLevel: 'Caution'),
-            HourlyForecastPoint(timeLabel: '11 AM', heatIndex: 36, riskLevel: 'Extreme Caution'),
-            HourlyForecastPoint(timeLabel: '1 PM', heatIndex: 44, riskLevel: 'Danger'),
-            HourlyForecastPoint(timeLabel: '3 PM', heatIndex: 45, riskLevel: 'Danger'),
-            HourlyForecastPoint(timeLabel: '5 PM', heatIndex: 31, riskLevel: 'Caution'),
-          ];
+    if (_heatData == null) {
+      return Scaffold(
+        backgroundColor: creamBg,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off_outlined, size: 48),
+                const SizedBox(height: 14),
+                Text(_isLoading ? 'Loading forecast...' :
+                  'Hourly heat forecast is unavailable. Please retry.',
+                  textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                if (_isLoading) const CircularProgressIndicator()
+                else FilledButton(
+                  onPressed: _loadForecastAndWindow,
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    final points = _heatData!.hourlyForecast;
 
     return Scaffold(
       backgroundColor: creamBg,
@@ -183,7 +184,7 @@ class _SafeHoursScreenState extends State<SafeHoursScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Safer outdoor window',
+                            'Suggested lower-exposure hours',
                             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: textDark),
                           ),
                           const SizedBox(height: 16),
@@ -218,7 +219,7 @@ class _SafeHoursScreenState extends State<SafeHoursScreen> {
                           ),
                           const SizedBox(height: 14),
                           const Text(
-                            'Check current conditions before going out.',
+                            'These hours are estimates, not a guarantee of safety. Check live conditions before going out.',
                             style: TextStyle(color: textMuted, fontSize: 13, fontWeight: FontWeight.w500),
                           ),
                         ],
