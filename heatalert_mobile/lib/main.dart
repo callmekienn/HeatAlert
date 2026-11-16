@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'services/notification_service.dart';
 import 'screens/login_screen.dart';
+import 'screens/main_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,20 +24,32 @@ Future<void> main() async {
   runApp(const MyApp());
 }
 
+// Restore a verified Supabase session when the email callback opens the app.
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: NotificationService.navigatorKey,
-      title: 'HeatAlert',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFC04000)),
-        useMaterial3: true,
-      ),
-      home: const LoginScreen(),
+    final auth = Supabase.instance.client.auth;
+    return StreamBuilder<AuthState>(
+      stream: auth.onAuthStateChange,
+      builder: (context, snapshot) {
+        final signedIn = auth.currentSession != null;
+        return MaterialApp(
+          // Switch the route tree when the verification callback signs in.
+          key: ValueKey(signedIn),
+          navigatorKey: NotificationService.navigatorKey,
+          title: 'HeatAlert',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFFC04000),
+            ),
+            useMaterial3: true,
+          ),
+          home: signedIn ? const MainScreen() : const LoginScreen(),
+        );
+      },
     );
   }
 }
