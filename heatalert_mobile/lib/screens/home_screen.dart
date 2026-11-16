@@ -57,13 +57,13 @@ class _HomeScreenState extends State<HomeScreen> {
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _isLoading = false);
+      setState(() { _currentHeat = null; _isLoading = false; });
     }
   }
 
   // Helper para sa kulay depende sa Risk Level
   Color _getRiskColor(String level) {
-    switch (level) {
+    switch (level.toUpperCase()) {
       case 'CAUTION':
         return const Color(0xFFF4C414);
       case 'EXTREME CAUTION':
@@ -79,8 +79,35 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final heat = _currentHeat ??
-        WeatherService.calculateHeatIndex(tempC: 35.0, humidity: 62.0);
+    if (_currentHeat == null) {
+      return Scaffold(
+        backgroundColor: creamBg,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.cloud_off_outlined, size: 48, color: primaryRust),
+                  const SizedBox(height: 12),
+                  Text(_isLoading ? 'Loading current conditions...' :
+                      'Live heat conditions are unavailable. Please retry.',
+                      textAlign: TextAlign.center),
+                  const SizedBox(height: 12),
+                  if (_isLoading) const CircularProgressIndicator()
+                  else FilledButton(
+                    onPressed: _fetchLocationAndWeather,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    final heat = _currentHeat!;
     final riskColor = _getRiskColor(heat.riskLevel);
 
     return Scaffold(
@@ -226,13 +253,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     // Multi-level severity segmented track
                     Row(
                       children: [
-                        _buildTrackSegment('Caution', const Color(0xFFF4C414), heat.riskLevel == 'CAUTION'),
+                        _buildTrackSegment('Caution', const Color(0xFFF4C414), heat.riskLevel == 'Caution'),
                         const SizedBox(width: 6),
-                        _buildTrackSegment('Extreme\nCaution', const Color(0xFFF39237), heat.riskLevel == 'EXTREME CAUTION'),
+                        _buildTrackSegment('Extreme\nCaution', const Color(0xFFF39237), heat.riskLevel == 'Extreme Caution'),
                         const SizedBox(width: 6),
-                        _buildTrackSegment('Danger', const Color(0xFFC62828), heat.riskLevel == 'DANGER'),
+                        _buildTrackSegment('Danger', const Color(0xFFC62828), heat.riskLevel == 'Danger'),
                         const SizedBox(width: 6),
-                        _buildTrackSegment('Extreme\nDanger', const Color(0xFF5E1324), heat.riskLevel == 'EXTREME DANGER'),
+                        _buildTrackSegment('Extreme\nDanger', const Color(0xFF5E1324), heat.riskLevel == 'Extreme Danger'),
                       ],
                     ),
                   ],
