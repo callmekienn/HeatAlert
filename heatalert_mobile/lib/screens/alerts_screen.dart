@@ -30,6 +30,10 @@ class _AlertsScreenState extends State<AlertsScreen> {
     setState(() => _isLoading = true);
     try {
       final user = _supabase.auth.currentUser;
+      if (user == null) {
+        if (mounted) setState(() { _alerts = []; _isLoading = false; });
+        return;
+      }
       String? userType;
       int? userAreaId;
 
@@ -61,9 +65,9 @@ class _AlertsScreenState extends State<AlertsScreen> {
         final targetType = alert['target_user_type'] as String?;
         final targetArea = alert['area_id'] as int?;
 
-        if (targetUid != null && user != null && targetUid != user.id) return false;
-        if (targetType != null && userType != null && targetType != userType) return false;
-        if (targetArea != null && userAreaId != null && targetArea != userAreaId) return false;
+        if (targetUid != null && targetUid != user.id) return false;
+        if (targetType != null && targetType != userType) return false;
+        if (targetArea != null && targetArea != userAreaId) return false;
         return true;
       }).toList();
 
@@ -74,7 +78,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _isLoading = false);
+      setState(() { _alerts = []; _isLoading = false; });
     }
   }
 
