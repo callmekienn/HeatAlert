@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'email_verification_screen.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -41,72 +43,100 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
+  static const String _emailRedirectUrl =
+      'com.celsiusseven.heatalert://login-callback/';
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.redAccent),
+    );
+  }
+
   Future<void> _handleRegister() async {
+    if (_isLoading) return;
     final fullName = _fullNameController.text.trim();
     final email = _emailController.text.trim();
     final mobile = _mobileController.text.trim();
-    final password = _passwordController.text.trim();
+    final password = _passwordController.text;
 
     if (fullName.isEmpty || email.isEmpty || mobile.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please fill out all required fields.'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
+      _showError('Please fill out all required fields.');
+      return;
+    }
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      _showError('Enter a valid email address.');
+      return;
+    }
+    if (!RegExp(r'^09[0-9]{9}$').hasMatch(mobile)) {
+      _showError('Enter an 11-digit mobile number starting with 09.');
+      return;
+    }
+    if (password.length < 8 ||
+        !RegExp(r'[a-z]').hasMatch(password) ||
+        !RegExp(r'[A-Z]').hasMatch(password) ||
+        !RegExp(r'[0-9]').hasMatch(password) ||
+        !RegExp(r'[^a-zA-Z0-9]').hasMatch(password)) {
+      _showError('Use 8+ characters with uppercase, lowercase, a number and a symbol.');
       return;
     }
 
-    if (password.length < 8) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Password must be at least 8 characters long.'),
-          backgroundColor: Colors.redAccent,
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Confirm your email'),
+        content: Text(
+          'We will send a verification link to:\n\n$email\n\n'
+          'Please check the spelling before continuing.',
         ),
-      );
-      return;
-    }
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Edit email'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Confirm & register'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
 
     setState(() => _isLoading = true);
-
     try {
-      // Direktang papasok sa Supabase Auth at Profiles schema
-      await Supabase.instance.client.auth.signUp(
+      final response = await Supabase.instance.client.auth.signUp(
         email: email,
         password: password,
+        emailRedirectTo: _emailRedirectUrl,
         data: {
           'full_name': fullName,
           'mobile_number': mobile,
-          'role': _selectedRole,
+          'user_type': _selectedRole,
+          'role': 'User',
         },
       );
 
       if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Account registered successfully! You can now log in.'),
-          backgroundColor: Colors.green,
-        ),
-      );
-
-      Navigator.pop(context);
+      if (response.user == null) {
+        _showError('Registration could not be completed. Please try again.');
+        return;
+      }
+      if (response.session == null) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => EmailVerificationScreen(email: email),
+          ),
+        );
+      } else {
+        Navigator.pop(context);
+      }
     } on AuthException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.message),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-    } catch (e) {
+      _showError(e.message);
+    } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Registration error: $e'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
+      _showError('Registration failed. Please try again.');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -177,6 +207,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               TextField(
                 controller: _mobileController,
                 keyboardType: TextInputType.phone,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: _inputDecoration(hintText: '09XX XXX XXXX'),
               ),
               const SizedBox(height: 18),
@@ -201,7 +232,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
               ),
               const SizedBox(height: 6),
-              const Text('Use at least 8 characters.', style: TextStyle(color: textMuted, fontSize: 12)),
+              const Text('8+ characters with uppercase, lowercase, number and symbol.', style: TextStyle(color: textMuted, fontSize: 12)),
               const SizedBox(height: 22),
               const Text('I am a...', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: textDark)),
               const SizedBox(height: 12),
