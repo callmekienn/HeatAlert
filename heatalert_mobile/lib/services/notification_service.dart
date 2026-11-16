@@ -37,18 +37,19 @@ class NotificationService {
       sound: true,
     );
 
-    _messaging.onRegistered.listen(
-      (String installationId) async {
-        debugPrint('FCM Registration: SUCCESS ($installationId)');
-        await _syncTokenToSupabase(installationId);
-      },
+    // onRegistered reports an installation identifier, not an FCM push
+    // token. Sync the actual token (and future token rotations) instead.
+    _messaging.onTokenRefresh.listen(
+      (token) => _syncTokenToSupabase(token),
       onError: (Object error) {
-        debugPrint('FCM Registration Error: $error');
+        debugPrint('FCM token refresh warning: $error');
       },
     );
 
     try {
       await _messaging.register();
+      final token = await _messaging.getToken();
+      if (token != null) await _syncTokenToSupabase(token);
       await _messaging.subscribeToTopic('heatalert_all');
     } catch (e) {
       debugPrint('FCM Setup Warning: $e');
@@ -101,7 +102,8 @@ class NotificationService {
     Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
       if (data.session != null) {
         try {
-          await _messaging.register();
+          final token = await _messaging.getToken();
+          if (token != null) await _syncTokenToSupabase(token);
         } catch (_) {}
       }
     });
@@ -113,10 +115,10 @@ class NotificationService {
       if (user == null) return;
       await Supabase.instance.client
           .from('profiles')
-          .update({'fcm_token': token})
+          .update({'device_token': token})
           .eq('user_id', user.id);
     } catch (_) {
-      // Safe fallback kung hindi pa naidadagdag ang fcm_token column sa profiles
+      // Respect existing RLS and leave profile writes to the backend where needed.
     }
   }
 
