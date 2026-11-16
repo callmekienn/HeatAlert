@@ -2,50 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
+import 'services/notification_service.dart';
 import 'screens/login_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Supabase gamit ang publishableKey
   await Supabase.initialize(
     url: 'https://dlpefbttriapabcgjltv.supabase.co',
     publishableKey:
         'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRscGVmYnR0cmlhcGFiY2dqbHR2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI4NzUyNDUsImV4cCI6MjEwODQ1MTI0NX0.W9Sf3Qp3jj7gD22nLO8_S5rcGQRx_dfbVvDEzS4kCjc',
   );
 
-  // Initialize Firebase
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // Request notification permission
-  final messaging = FirebaseMessaging.instance;
-  final settings = await messaging.requestPermission();
-  debugPrint('FCM Permission: ${settings.authorizationStatus}');
-
-  // Device registration listener para sa bagong FCM version
-  messaging.onRegistered.listen(
-    (String installationId) {
-      debugPrint('FCM Registration: SUCCESS ($installationId)');
-    },
-    onError: (Object error) {
-      debugPrint('FCM Registration Error: $error');
-    },
-  );
-
-  try {
-    await messaging.register();
-  } catch (error) {
-    debugPrint('FCM Registration Error: $error');
-  }
-
-  // Foreground notification listener
-  FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-    debugPrint('FCM MESSAGE RECEIVED!');
-    debugPrint('FCM TITLE: ${message.notification?.title}');
-  });
+  await NotificationService().initialize();
 
   runApp(const MyApp());
 }
@@ -56,6 +29,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: NotificationService.navigatorKey,
       title: 'HeatAlert',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
