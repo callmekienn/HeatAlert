@@ -170,10 +170,8 @@ class WeatherService {
     } catch (_) {}
 
     // 3. Mag-request ng live weather & hourly forecast sa Open-Meteo
-    double tempC = 35.0;
-    double humidity = 62.0;
-    String cacheStatus = 'OK';
-    String? cacheError;
+    double? tempC;
+    double? humidity;
     final List<HourlyForecastPoint> hourlyPoints = [];
 
     try {
@@ -222,12 +220,13 @@ class WeatherService {
           }
         }
       } else {
-        cacheStatus = 'Error';
-        cacheError = 'HTTP ${response.statusCode}';
+        throw StateError('Weather service returned HTTP ${response.statusCode}');
       }
     } catch (e) {
-      cacheStatus = 'Delayed';
-      cacheError = e.toString();
+      throw StateError('Live weather unavailable. Please retry when connected.');
+    }
+    if (tempC == null || humidity == null) {
+      throw StateError('Live weather measurements are missing.');
     }
 
     final int roundedHI = computeRawHeatIndex(tempC, humidity);
@@ -244,8 +243,8 @@ class WeatherService {
             'heat_index': roundedHI.toDouble(),
             'risk_level': riskLevel,
             'last_update': DateTime.now().toUtc().toIso8601String(),
-            'status': cacheStatus,
-            'error_message': cacheError,
+            'status': 'OK',
+            'error_message': null,
           },
           onConflict: 'area_id',
         );
