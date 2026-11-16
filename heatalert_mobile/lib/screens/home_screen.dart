@@ -57,7 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _isLoading = false);
+      setState(() { _currentHeat = null; _isLoading = false; });
     }
   }
 
@@ -79,8 +79,35 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final heat = _currentHeat ??
-        WeatherService.calculateHeatIndex(tempC: 35.0, humidity: 62.0);
+    if (_currentHeat == null) {
+      return Scaffold(
+        backgroundColor: creamBg,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.cloud_off_outlined, size: 48, color: primaryRust),
+                  const SizedBox(height: 12),
+                  Text(_isLoading ? 'Loading current conditions...' :
+                      'Live heat conditions are unavailable. Please retry.',
+                      textAlign: TextAlign.center),
+                  const SizedBox(height: 12),
+                  if (_isLoading) const CircularProgressIndicator()
+                  else FilledButton(
+                    onPressed: _fetchLocationAndWeather,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    final heat = _currentHeat!;
     final riskColor = _getRiskColor(heat.riskLevel);
 
     return Scaffold(
