@@ -61,7 +61,7 @@ class ProfileService {
       await _supabase.from('profiles').insert({
         'user_id': user.id,
         'email': user.email ?? '',
-        'name': user.userMetadata?['name'] ?? user.email?.split('@').first ?? 'HeatAlert User',
+        'name': user.userMetadata?['full_name'] ?? user.userMetadata?['name'] ?? user.email?.split('@').first ?? 'HeatAlert User',
         'role': 'User',
         'status': 'Active',
         ...updateData,
