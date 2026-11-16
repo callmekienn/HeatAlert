@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'screens/login_screen.dart';
+import 'screens/main_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -50,19 +51,32 @@ Future<void> main() async {
   runApp(const MyApp());
 }
 
+// Supabase Flutter handles the authentication callback from the Android deep
+// link. This gate updates the app when that callback creates a session.
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'HeatAlert',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFC04000)),
-        useMaterial3: true,
-      ),
-      home: const LoginScreen(),
+    final auth = Supabase.instance.client.auth;
+    return StreamBuilder<AuthState>(
+      stream: auth.onAuthStateChange,
+      builder: (context, snapshot) {
+        final signedIn = auth.currentSession != null;
+        return MaterialApp(
+          // Rebuild Navigator when authentication switches between states.
+          key: ValueKey(signedIn),
+          title: 'HeatAlert',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFFC04000),
+            ),
+            useMaterial3: true,
+          ),
+          home: signedIn ? const MainScreen() : const LoginScreen(),
+        );
+      },
     );
   }
 }
