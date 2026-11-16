@@ -65,7 +65,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
-    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+).hasMatch(email)) {
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
       _showError('Enter a valid email address.');
       return;
     }
