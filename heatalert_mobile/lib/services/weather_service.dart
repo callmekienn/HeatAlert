@@ -41,6 +41,26 @@ class HeatData {
 class WeatherService {
   static final SupabaseClient _supabase = Supabase.instance.client;
 
+  // Successful readings are reused only within the current app session.
+  // Demo data is explicitly identified by the screens; never claim it is live.
+  static HeatData? lastLiveData;
+  static DateTime? lastLiveAt;
+
+  static HeatData demoData() => calculateHeatIndex(
+        tempC: 35.0,
+        humidity: 62.0,
+        hourlyForecast: [
+          HourlyForecastPoint(timeLabel: '9 AM', heatIndex: 32, riskLevel: 'Caution'),
+          HourlyForecastPoint(timeLabel: '11 AM', heatIndex: 36, riskLevel: 'Extreme Caution'),
+          HourlyForecastPoint(timeLabel: '1 PM', heatIndex: 44, riskLevel: 'Danger'),
+          HourlyForecastPoint(timeLabel: '3 PM', heatIndex: 45, riskLevel: 'Danger'),
+          HourlyForecastPoint(timeLabel: '5 PM', heatIndex: 31, riskLevel: 'Caution'),
+        ],
+        safeStartTime: '09:00:00',
+        safeEndTime: '17:00:00',
+      );
+
+
   static int computeRawHeatIndex(double tempC, double humidity) {
     final double hi = -8.78469475556 +
         1.61139411 * tempC +
@@ -281,7 +301,7 @@ class WeatherService {
       }
     } catch (_) {}
 
-    return calculateHeatIndex(
+    final liveData = calculateHeatIndex(
       tempC: tempC,
       humidity: humidity,
       customAdvice: dbAdvice,
@@ -289,5 +309,8 @@ class WeatherService {
       safeStartTime: safeStart,
       safeEndTime: safeEnd,
     );
+    lastLiveData = liveData;
+    lastLiveAt = DateTime.now();
+    return liveData;
   }
 }
