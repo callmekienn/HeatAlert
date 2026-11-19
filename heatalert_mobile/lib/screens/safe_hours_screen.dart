@@ -24,7 +24,8 @@ class _SafeHoursScreenState extends State<SafeHoursScreen> {
   static const Color greenSafe = Color(0xFF1B994A);
 
   bool _isLoading = true;
-  HeatData? _heatData;
+  HeatData? _heatData = WeatherService.demoData();
+  String _dataSource = 'demo'; // live, cached, or demo
   String _safeBeforeLabel = 'Before 9:00 AM';
   String _safeAfterLabel = 'After 5:00 PM';
 
@@ -47,21 +48,34 @@ class _SafeHoursScreenState extends State<SafeHoursScreen> {
   Future<void> _loadForecastAndWindow() async {
     String area = 'Meycauayan, Bulacan';
     try {
-      final loc = await LocationService.getAreaDetails();
+      final loc = await LocationService.getAreaDetails().timeout(const Duration(seconds: 6));
       area = loc.areaName;
     } catch (_) {}
 
     try {
       final data = await WeatherService.fetchCurrentConditions(area);
       if (!mounted) return;
+      final hasForecast = data.hourlyForecast.isNotEmpty;
+      final chosen = hasForecast ? data : WeatherService.demoData();
       setState(() {
-        _heatData = data;
-        _safeBeforeLabel = 'Before ${_formatSqlTimeTo12Hr(data.safeStartTime)}';
-        _safeAfterLabel = 'After ${_formatSqlTimeTo12Hr(data.safeEndTime)}';
+        _heatData = chosen;
+        _dataSource = hasForecast ? 'live' : 'demo';
+        _safeBeforeLabel = 'Before ${_formatSqlTimeTo12Hr(chosen.safeStartTime)}';
+        _safeAfterLabel = 'After ${_formatSqlTimeTo12Hr(chosen.safeEndTime)}';
         _isLoading = false;
       });
     } catch (_) {
-      if (mounted) setState(() { _heatData = null; _isLoading = false; });
+      if (!mounted) return;
+      final cached = WeatherService.lastLiveData;
+      final hasCachedForecast = cached != null && cached.hourlyForecast.isNotEmpty;
+      final chosen = hasCachedForecast ? cached : WeatherService.demoData();
+      setState(() {
+        _heatData = chosen;
+        _dataSource = hasCachedForecast ? 'cached' : 'demo';
+        _safeBeforeLabel = 'Before ${_formatSqlTimeTo12Hr(chosen.safeStartTime)}';
+        _safeAfterLabel = 'After ${_formatSqlTimeTo12Hr(chosen.safeEndTime)}';
+        _isLoading = false;
+      });
     }
   }
 
@@ -136,6 +150,38 @@ class _SafeHoursScreenState extends State<SafeHoursScreen> {
                       ),
                     ),
                     const SizedBox(height: 18),
+
+                    if (_dataSource != 'live') ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF1DB),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE0B773)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _dataSource == 'cached'
+                                  ? 'CACHED FORECAST — Previous live forecast; may be outdated.'
+                                  : 'DEMO FORECAST — Sample hourly values only, not a live forecast or safety recommendation.',
+                              style: const TextStyle(
+                                fontSize: 13, color: Color(0xFF6B4500),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              onPressed: _isLoading ? null : _loadForecastAndWindow,
+                              icon: const Icon(Icons.refresh, size: 18),
+                              label: const Text('Retry live forecast'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
 
                     // Hourly Forecast Card
                     Container(
