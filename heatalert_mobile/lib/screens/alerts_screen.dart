@@ -37,16 +37,14 @@ class _AlertsScreenState extends State<AlertsScreen> {
       String? userType;
       int? userAreaId;
 
-      if (user != null) {
-        final profile = await _supabase
-            .from('profiles')
-            .select('user_type, area_id')
-            .eq('user_id', user.id)
-            .maybeSingle();
-        if (profile != null) {
-          userType = profile['user_type'] as String?;
-          userAreaId = profile['area_id'] as int?;
-        }
+      final profile = await _supabase
+          .from('profiles')
+          .select('user_type, area_id')
+          .eq('user_id', user.id)
+          .maybeSingle();
+      if (profile != null) {
+        userType = profile['user_type'] as String?;
+        userAreaId = profile['area_id'] as int?;
       }
 
       // Kunin lamang ang mga 'Sent' alerts (hindi Draft o Scheduled)

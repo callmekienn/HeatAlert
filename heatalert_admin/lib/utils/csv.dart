@@ -1,4 +1,4 @@
-/// Minimal CSV writer for the report export.
+// Minimal CSV writer for the report export.
 
 /// Quotes a cell when needed. Text that starts with = + @ is prefixed with an
 /// apostrophe so spreadsheets don't run it as a formula.

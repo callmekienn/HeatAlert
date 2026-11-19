@@ -60,7 +60,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                   style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
               const SizedBox(height: 14),
               Text(
-                'We sent a confirmation link to:\n' + widget.email,
+                'We sent a confirmation link to:\n${widget.email}',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 16),
               ),
