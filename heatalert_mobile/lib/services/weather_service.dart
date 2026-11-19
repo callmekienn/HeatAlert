@@ -245,10 +245,6 @@ class WeatherService {
     } catch (e) {
       throw StateError('Live weather unavailable. Please retry when connected.');
     }
-    if (tempC == null || humidity == null) {
-      throw StateError('Live weather measurements are missing.');
-    }
-
     final int roundedHI = computeRawHeatIndex(tempC, humidity);
     final String riskLevel = classifyRiskLevel(roundedHI);
 
