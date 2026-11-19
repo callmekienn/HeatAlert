@@ -78,6 +78,7 @@ class _AdminShellState extends State<AdminShell> {
         return Scaffold(
           backgroundColor: AppColors.background,
           body: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Sidebar(current: widget.current, role: role),
               Expanded(child: _buildContent(snapshot)),
