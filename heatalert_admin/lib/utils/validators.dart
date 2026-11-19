@@ -1,12 +1,12 @@
-/// Form validation rules for the admin pages.
-/// Limits follow the column types in initial_schema.sql:
-///   areas.latitude  NUMERIC(9,6)  -90..90
-///   areas.longitude NUMERIC(9,6)  -180..180
-///   areas.radius_km NUMERIC(4,1)  up to 999.9
-///   thresholds.min/max_heat_index NUMERIC(4,1), min < max
-///   recommendations.hydration_interval_minutes INTEGER > 0
+// Form validation rules for the admin pages.
+// Limits follow the column types in initial_schema.sql:
+//   areas.latitude  NUMERIC(9,6)  -90..90
+//   areas.longitude NUMERIC(9,6)  -180..180
+//   areas.radius_km NUMERIC(4,1)  up to 999.9
+//   thresholds.min/max_heat_index NUMERIC(4,1), min < max
+//   recommendations.hydration_interval_minutes INTEGER > 0
 
-/// Parses "14.5" or "14,5". Returns null when the text is not a plain number.
+// Parses "14.5" or "14,5". Returns null when the text is not a plain number.
 double? parseDecimal(String? text) {
   if (text == null) return null;
   final t = text.trim().replaceAll(',', '.');
@@ -75,7 +75,7 @@ String? validateAdvice(String? value) {
   return null;
 }
 
-/// One row of the heat threshold table as typed in the form.
+// One row of the heat threshold table as typed in the form.
 class ThresholdDraft {
   final String level;
   final String minText;
@@ -95,8 +95,8 @@ double? _parseHeat(String? text) {
 
 String _num(double n) => n == n.roundToDouble() ? n.toInt().toString() : n.toString();
 
-/// Returns every problem found; an empty list means the ranges are valid.
-/// Drafts must be in ascending order (Caution ... Extreme Danger).
+// Returns every problem found; an empty list means the ranges are valid.
+// Drafts must be in ascending order (Caution ... Extreme Danger).
 List<String> validateThresholds(List<ThresholdDraft> drafts) {
   final problems = <String>[];
   double? prevMax;
@@ -135,7 +135,7 @@ List<String> validateThresholds(List<ThresholdDraft> drafts) {
 const alertMessageMaxPush = 300;
 const alertMessageMaxSms = 160;
 
-/// Largest message allowed for a channel ('Push' or 'SMS').
+// Largest message allowed for a channel ('Push' or 'SMS').
 int alertMessageLimit(String? channel) =>
     channel == 'SMS' ? alertMessageMaxSms : alertMessageMaxPush;
 
@@ -149,7 +149,7 @@ String? validateAlertMessage(String? value, String? channel) {
   return null;
 }
 
-/// A scheduled alert must be at least a minute in the future.
+// A scheduled alert must be at least a minute in the future.
 String? validateScheduledAt(DateTime? value, {DateTime? now}) {
   if (value == null) return 'Pick a date and time.';
   final current = now ?? DateTime.now();
@@ -159,7 +159,7 @@ String? validateScheduledAt(DateTime? value, {DateTime? now}) {
   return null;
 }
 
-/// Report filter: "To" can't be earlier than "From". Either may be empty.
+// Report filter: "To" can't be earlier than "From". Either may be empty.
 String? validateDateRange(DateTime? from, DateTime? to) {
   if (from != null && to != null) {
     final f = DateTime(from.year, from.month, from.day);
@@ -171,7 +171,7 @@ String? validateDateRange(DateTime? from, DateTime? to) {
 
 // ---------- Settings (account) ----------
 
-/// profiles.name is NOT NULL.
+// profiles.name is NOT NULL.
 String? validateFullName(String? value) {
   final v = (value ?? '').trim();
   if (v.isEmpty) return 'Enter your full name.';
