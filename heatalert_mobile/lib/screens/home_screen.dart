@@ -20,8 +20,9 @@ class _HomeScreenState extends State<HomeScreen> {
   // Dynamic state variables
   String _areaName = 'Meycauayan, Bulacan';
   bool _isLoading = false;
-  HeatData? _currentHeat;
-  String _lastUpdated = 'Just now';
+  HeatData? _currentHeat = WeatherService.demoData();
+  String _dataSource = 'demo'; // live, cached, or demo
+  String _lastUpdated = 'Not live';
 
   @override
   void initState() {
@@ -35,7 +36,7 @@ class _HomeScreenState extends State<HomeScreen> {
     String resolvedArea = 'Meycauayan, Bulacan';
 
     try {
-      final LocationResult locResult = await LocationService.getAreaDetails();
+      final LocationResult locResult = await LocationService.getAreaDetails().timeout(const Duration(seconds: 6));
       resolvedArea = locResult.areaName;
     } catch (_) {
       resolvedArea = 'Meycauayan, Bulacan';
@@ -52,12 +53,21 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _areaName = resolvedArea;
         _currentHeat = weatherData;
+        _dataSource = 'live';
         _lastUpdated = '$hour12:$minuteFormatted $period';
         _isLoading = false;
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() { _currentHeat = null; _isLoading = false; });
+      final cached = WeatherService.lastLiveData;
+      setState(() {
+        _currentHeat = cached ?? WeatherService.demoData();
+        _dataSource = cached == null ? 'demo' : 'cached';
+        _lastUpdated = cached == null
+            ? 'Demo only'
+            : 'Cached from ${WeatherService.lastLiveAt?.toLocal().toString().substring(0, 16) ?? 'previous session'}';
+        _isLoading = false;
+      });
     }
   }
 
@@ -129,6 +139,25 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(height: 14),
+
+              if (_dataSource != 'live') ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF1DB),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE0B773)),
+                  ),
+                  child: Text(
+                    _dataSource == 'cached'
+                        ? 'CACHED WEATHER — Last successful live reading; may be outdated. Do not rely on it for current heat safety.'
+                        : 'DEMO DATA — Simulated heat readings for testing only. Live weather is unavailable. Do not use these values for safety decisions.',
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF6B4500)),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
 
               // Location chip
               Container(
@@ -336,7 +365,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Last updated: $_lastUpdated',
+                    _dataSource == 'live' ? 'Last updated: $_lastUpdated' : _lastUpdated,
                     style: const TextStyle(color: textMuted, fontSize: 13, fontWeight: FontWeight.w500),
                   ),
                   OutlinedButton.icon(
