@@ -1,4 +1,4 @@
-﻿import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AdminProfile {
@@ -424,6 +424,10 @@ class SupabaseService {
 
   /// [status] is 'Draft', 'Scheduled' or 'Sent'. [areaId] / [targetUserType]
   /// null means every area / every user group.
+  Future<void> refreshLiveWeather() async {
+    await _db.functions.invoke('weather-check', body: {});
+  }
+
   Future<void> createManualAlert({
     int? areaId,
     String? targetUserType,
@@ -432,6 +436,22 @@ class SupabaseService {
     required String status,
     DateTime? scheduledAt,
   }) async {
+    if (status == 'Sent') {
+      try {
+        await _db.functions.invoke(
+          'send-alerts',
+          body: {
+            'alert_type': 'Manual',
+            'area_id': areaId,
+            'risk_level': 'Danger',
+            'target_user_type': targetUserType,
+            'custom_message': message,
+          },
+        );
+        return;
+      } catch (_) {}
+    }
+
     await _db.from('alerts').insert({
       'alert_type': 'Manual',
       'channel': channel,
