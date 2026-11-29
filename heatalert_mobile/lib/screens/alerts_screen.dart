@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AlertsScreen extends StatefulWidget {
@@ -56,16 +56,30 @@ class _AlertsScreenState extends State<AlertsScreen> {
           .limit(50);
 
       final allSent = List.from(rows);
+      final normalizedUserType = (userType ?? '').trim().toLowerCase();
 
       // Client-side authorization guard dagdag sa Supabase RLS
       final authorized = allSent.where((alert) {
-        final targetUid = alert['user_id'] as String?;
-        final targetType = alert['target_user_type'] as String?;
-        final targetArea = alert['area_id'] as int?;
+        final targetUid = alert['user_id']?.toString().trim();
+        final targetTypeRaw = alert['target_user_type']?.toString().trim();
+        final targetAreaRaw = alert['area_id'];
+        final targetArea = targetAreaRaw is int
+            ? targetAreaRaw
+            : int.tryParse(targetAreaRaw?.toString() ?? '');
 
-        if (targetUid != null && targetUid != user.id) return false;
-        if (targetType != null && targetType != userType) return false;
-        if (targetArea != null && targetArea != userAreaId) return false;
+        if (targetUid != null && targetUid.isNotEmpty && targetUid != user.id) {
+          return false;
+        }
+        if (targetTypeRaw != null &&
+            targetTypeRaw.isNotEmpty &&
+            targetTypeRaw.toLowerCase() != 'all' &&
+            targetTypeRaw.toLowerCase() != 'all user groups' &&
+            targetTypeRaw.toLowerCase() != normalizedUserType) {
+          return false;
+        }
+        if (targetArea != null && userAreaId != null && targetArea != userAreaId) {
+          return false;
+        }
         return true;
       }).toList();
 

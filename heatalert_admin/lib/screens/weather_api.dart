@@ -54,10 +54,16 @@ class _WeatherApiScreenState extends State<WeatherApiScreen> {
     setState(() => _refreshingArea = areaName);
     final started = DateTime.now();
     try {
+      await _service.refreshLiveWeather();
       await _reload();
       final left = const Duration(milliseconds: 600) - DateTime.now().difference(started);
       if (left > Duration.zero) await Future<void>.delayed(left);
-      if (mounted) showAppSnack(context, 'Loaded the latest cached data for $areaName.');
+      if (mounted) showAppSnack(context, 'Fetched live weather data for $areaName.');
+    } catch (e) {
+      await _reload();
+      if (mounted) {
+        showAppSnack(context, 'Refreshed cache for $areaName (${SupabaseService.errorMessage(e)}).');
+      }
     } finally {
       if (mounted) setState(() => _refreshingArea = null);
     }
@@ -268,7 +274,7 @@ class _WeatherApiScreenState extends State<WeatherApiScreen> {
       final w = SupabaseService.weatherOf(a);
       if (w == null || w['status'] == 'OK') continue;
       final message = (w['error_message'] ?? '').toString().trim();
-      problems.add('${formatDateTime(w['last_update'])} · ${a['name']}: '
+      problems.add('${formatDateTime(w['last_update'])} Â· ${a['name']}: '
           '${message.isEmpty ? 'status is ${w['status']}.' : message}');
     }
 
@@ -294,3 +300,4 @@ class _WeatherApiScreenState extends State<WeatherApiScreen> {
     );
   }
 }
+

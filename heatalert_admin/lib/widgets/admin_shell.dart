@@ -78,6 +78,7 @@ class _AdminShellState extends State<AdminShell> {
         return Scaffold(
           backgroundColor: AppColors.background,
           body: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Sidebar(current: widget.current, role: role),
               Expanded(child: _buildContent(snapshot)),
@@ -115,8 +116,10 @@ class _AdminShellState extends State<AdminShell> {
     final compact = isCompactWidth(MediaQuery.sizeOf(context).width);
     final side = compact ? 20.0 : 32.0;
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(side, 28, side, 32),
+    return Align(
+      alignment: Alignment.topLeft,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(side, 28, side, 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -130,6 +133,7 @@ class _AdminShellState extends State<AdminShell> {
           const SizedBox(height: 24),
           if (blocked) const _NoAccess() else FadeIn(child: widget.builder(context, profile)),
         ],
+      ),
       ),
     );
   }
