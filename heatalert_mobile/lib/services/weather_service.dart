@@ -5,7 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class HourlyForecastPoint {
   final String timeLabel;
   final int heatIndex;
-  final String riskLevel; // Caution, Extreme Caution, Danger, Extreme Danger
+  final String riskLevel;
 
   HourlyForecastPoint({
     required this.timeLabel,
@@ -18,7 +18,7 @@ class HeatData {
   final double temperature;
   final double humidity;
   final int heatIndex;
-  final String riskLevel; // Title Case: Caution, Extreme Caution, Danger, Extreme Danger
+  final String riskLevel;
   final String description;
   final List<String> adviceList;
   final List<HourlyForecastPoint> hourlyForecast;
@@ -40,9 +40,9 @@ class HeatData {
 
 class WeatherService {
   static final SupabaseClient _supabase = Supabase.instance.client;
+  static const String _functionsBaseUrl =
+      'https://dlpefbttriapabcgjltv.supabase.co/functions/v1';
 
-  // Successful readings are reused only within the current app session.
-  // Demo data is explicitly identified by the screens; never claim it is live.
   static HeatData? lastLiveData;
   static DateTime? lastLiveAt;
 
@@ -59,7 +59,6 @@ class WeatherService {
         safeStartTime: '09:00:00',
         safeEndTime: '17:00:00',
       );
-
 
   static int computeRawHeatIndex(double tempC, double humidity) {
     final double hi = -8.78469475556 +
@@ -81,7 +80,6 @@ class WeatherService {
     return 'Extreme Danger';
   }
 
-  /// Kinakalkula ang Heat Index at fallback advice base sa PAGASA ranges
   static HeatData calculateHeatIndex({
     required double tempC,
     required double humidity,
@@ -144,13 +142,11 @@ class WeatherService {
     );
   }
 
-  /// Kinukuha ang live weather + hourly forecast, nag-ca-cache sa `weather_cache`,
-  /// at kumukuha ng personalized advice mula sa `recommendations`.
   static Future<HeatData> fetchCurrentConditions(String areaName) async {
-    // 1. Hanapin ang area sa public.areas (default coordinates: Meycauayan, Bulacan)
-    double lat = 14.7369;
-    double lon = 120.9592;
-    int? areaId;
+    double lat = 14.7011;
+    double lon = 120.9830;
+    int areaId = 1;
+    String resolvedAreaName = areaName;
 
     try {
       final cityKeyword = areaName.split(',').first.trim();
@@ -162,18 +158,19 @@ class WeatherService {
           .maybeSingle();
 
       if (areaRow != null) {
-        areaId = areaRow['area_id'] as int?;
+        if (areaRow['area_id'] != null) areaId = areaRow['area_id'] as int;
+        if (areaRow['name'] != null) resolvedAreaName = areaRow['name'] as String;
         if (areaRow['latitude'] != null) lat = (areaRow['latitude'] as num).toDouble();
         if (areaRow['longitude'] != null) lon = (areaRow['longitude'] as num).toDouble();
       } else {
         final firstArea = await _supabase.from('areas').select().limit(1).maybeSingle();
-        if (firstArea != null) {
-          areaId = firstArea['area_id'] as int?;
+        if (firstArea != null && firstArea['area_id'] != null) {
+          areaId = firstArea['area_id'] as int;
+          resolvedAreaName = (firstArea['name'] as String?) ?? areaName;
         }
       }
     } catch (_) {}
 
-    // 2. Kunin ang user_type mula sa profiles para sa tailored recommendations
     String userType = 'Student';
     try {
       final user = _supabase.auth.currentUser;
@@ -189,34 +186,53 @@ class WeatherService {
       }
     } catch (_) {}
 
-    // 3. Mag-request ng live weather & hourly forecast sa Open-Meteo
     double? tempC;
     double? humidity;
-    final List<HourlyForecastPoint> hourlyPoints = [];
+    double? backendHeatIndex;
+    String? backendRiskLevel;
 
+    try {
+      final weatherRes = await http
+          .post(
+            Uri.parse('$_functionsBaseUrl/weather-check'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'area_id': areaId}),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (weatherRes.statusCode == 200) {
+        final decoded = jsonDecode(weatherRes.body) as Map<String, dynamic>;
+        final dataList = decoded['data'] as List<dynamic>?;
+        if (decoded['success'] == true && dataList != null && dataList.isNotEmpty) {
+          final item = dataList.first as Map<String, dynamic>;
+          tempC = (item['temperature'] as num).toDouble();
+          humidity = (item['humidity'] as num).toDouble();
+          backendHeatIndex = (item['heat_index'] as num).toDouble();
+          backendRiskLevel = item['risk_level'] as String?;
+        }
+      }
+    } catch (_) {}
+
+    if (tempC == null || humidity == null) {
+      throw StateError('Live weather unavailable. Please retry when connected.');
+    }
+
+    final List<HourlyForecastPoint> hourlyPoints = [];
     try {
       final uri = Uri.parse(
         'https://api.open-meteo.com/v1/forecast'
         '?latitude=$lat&longitude=$lon'
-        '&current=temperature_2m,relative_humidity_2m'
         '&hourly=temperature_2m,relative_humidity_2m'
         '&timezone=Asia%2FManila&forecast_days=1',
       );
-      final response = await http.get(uri).timeout(const Duration(seconds: 8));
-
+      final response = await http.get(uri).timeout(const Duration(seconds: 6));
       if (response.statusCode == 200) {
         final json = jsonDecode(response.body) as Map<String, dynamic>;
-        final current = json['current'] as Map<String, dynamic>;
-        tempC = (current['temperature_2m'] as num).toDouble();
-        humidity = (current['relative_humidity_2m'] as num).toDouble();
-
-        // Parse 9 AM, 11 AM, 1 PM, 3 PM, 5 PM hourly points
         final hourly = json['hourly'] as Map<String, dynamic>?;
         if (hourly != null) {
           final times = List<String>.from(hourly['time'] as List);
           final temps = List<num>.from(hourly['temperature_2m'] as List);
           final hums = List<num>.from(hourly['relative_humidity_2m'] as List);
-
           const targetHours = {
             9: '9 AM',
             11: '11 AM',
@@ -224,7 +240,6 @@ class WeatherService {
             15: '3 PM',
             17: '5 PM',
           };
-
           for (int i = 0; i < times.length; i++) {
             final dt = DateTime.tryParse(times[i]);
             if (dt != null && targetHours.containsKey(dt.hour)) {
@@ -239,72 +254,74 @@ class WeatherService {
             }
           }
         }
-      } else {
-        throw StateError('Weather service returned HTTP ${response.statusCode}');
       }
-    } catch (e) {
-      throw StateError('Live weather unavailable. Please retry when connected.');
-    }
-    final int roundedHI = computeRawHeatIndex(tempC, humidity);
-    final String riskLevel = classifyRiskLevel(roundedHI);
+    } catch (_) {}
 
-    // 4. I-upsert ang weather reading sa Supabase `weather_cache` kung may valid area_id
-    if (areaId != null) {
-      try {
-        await _supabase.from('weather_cache').upsert(
-          {
-            'area_id': areaId,
-            'temperature': double.parse(tempC.toStringAsFixed(1)),
-            'humidity': double.parse(humidity.toStringAsFixed(1)),
-            'heat_index': roundedHI.toDouble(),
-            'risk_level': riskLevel,
-            'last_update': DateTime.now().toUtc().toIso8601String(),
-            'status': 'OK',
-            'error_message': null,
-          },
-          onConflict: 'area_id',
-        );
-      } catch (_) {
-        // Huwag i-crash ang UI kung read-only ang weather_cache sa RLS ng regular user
-      }
-    }
+    final int effectiveHI = backendHeatIndex?.round() ?? computeRawHeatIndex(tempC, humidity);
+    final String riskLevel = backendRiskLevel ?? classifyRiskLevel(effectiveHI);
 
-    // 5. Kunin ang tailored recommendation mula sa `recommendations` table
-    List<String>? dbAdvice;
+    List<String>? backendAdvice;
     String safeStart = '06:00:00';
     String safeEnd = '17:00:00';
 
     try {
-      final rec = await _supabase
-          .from('recommendations')
-          .select()
-          .eq('user_type', userType)
-          .eq('risk_level', riskLevel)
-          .maybeSingle();
+      final recRes = await http
+          .post(
+            Uri.parse('$_functionsBaseUrl/generate-recommendation'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'user_type': userType,
+              'risk_level': riskLevel,
+              'heat_index': backendHeatIndex ?? effectiveHI.toDouble(),
+              'area_name': resolvedAreaName,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
 
-      if (rec != null) {
-        final rawAdvice = (rec['default_advice'] as String?) ?? '';
-        if (rawAdvice.isNotEmpty) {
-          dbAdvice = rawAdvice
-              .split(RegExp(r'\n|\.(?=\s+[A-Z])'))
-              .map((s) => s.trim())
-              .where((s) => s.isNotEmpty)
-              .map((s) => s.endsWith('.') ? s : '$s.')
-              .toList();
+      if (recRes.statusCode == 200) {
+        final recDecoded = jsonDecode(recRes.body) as Map<String, dynamic>;
+        final recData = recDecoded['data'] as Map<String, dynamic>?;
+        if (recDecoded['success'] == true && recData != null) {
+          final rawAdvice = (recData['advice'] as String?) ?? '';
+          if (rawAdvice.isNotEmpty) {
+            backendAdvice = rawAdvice
+                .split(RegExp(r'\n|\.(?=\s+[A-Z])'))
+                .map((s) => s.trim())
+                .where((s) => s.isNotEmpty)
+                .map((s) => s.endsWith('.') ? s : '$s.')
+                .toList();
+          }
+          if (recData['safe_start_time'] != null) {
+            safeStart = recData['safe_start_time'].toString();
+          }
+          if (recData['safe_end_time'] != null) {
+            safeEnd = recData['safe_end_time'].toString();
+          }
         }
-        if (rec['safe_start_time'] != null) safeStart = rec['safe_start_time'].toString();
-        if (rec['safe_end_time'] != null) safeEnd = rec['safe_end_time'].toString();
       }
     } catch (_) {}
 
-    final liveData = calculateHeatIndex(
+    final baseData = calculateHeatIndex(
       tempC: tempC,
       humidity: humidity,
-      customAdvice: dbAdvice,
+      customAdvice: backendAdvice,
       hourlyForecast: hourlyPoints,
       safeStartTime: safeStart,
       safeEndTime: safeEnd,
     );
+
+    final liveData = HeatData(
+      temperature: baseData.temperature,
+      humidity: baseData.humidity,
+      heatIndex: effectiveHI,
+      riskLevel: riskLevel,
+      description: baseData.description,
+      adviceList: baseData.adviceList,
+      hourlyForecast: baseData.hourlyForecast,
+      safeStartTime: baseData.safeStartTime,
+      safeEndTime: baseData.safeEndTime,
+    );
+
     lastLiveData = liveData;
     lastLiveAt = DateTime.now();
     return liveData;
