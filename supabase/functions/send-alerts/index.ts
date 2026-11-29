@@ -1,4 +1,4 @@
-﻿import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
+import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/heatIndex.ts";
 
@@ -283,6 +283,26 @@ serve(async (req) => {
           sent_at: smsStatus === "Sent" ? new Date().toISOString() : null,
         });
       }
+    }
+
+    if (
+      alertType === "Manual" &&
+      deliverySummary.push_sent === 0 &&
+      deliverySummary.push_failed === 0 &&
+      deliverySummary.sms_sent === 0 &&
+      deliverySummary.sms_blocked_by_policy === 0
+    ) {
+      await supabase.from("alerts").insert({
+        user_id: null,
+        area_id: body.area_id ?? null,
+        alert_type: "Manual",
+        channel: "Push",
+        risk_level: riskLevel,
+        message,
+        status: "Sent",
+        target_user_type: body.target_user_type ?? null,
+        sent_at: new Date().toISOString(),
+      });
     }
 
     return new Response(

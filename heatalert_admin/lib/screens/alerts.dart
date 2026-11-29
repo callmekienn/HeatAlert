@@ -273,6 +273,43 @@ class _AlertsScreenState extends State<AlertsScreen> {
   String _rowAreaLabel(Map<String, dynamic> alert) =>
       alert['areas'] == null ? 'All areas' : SupabaseService.areaName(alert);
 
+  void _viewAlert(Map<String, dynamic> alert) {
+    final when = alert['sent_at'] ?? alert['scheduled_at'];
+    final group = alert['target_user_type']?.toString().trim();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(' Alert Details'),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Area: '),
+              const SizedBox(height: 6),
+              Text('User group: '),
+              const SizedBox(height: 6),
+              Text('Channel:   ·  Status: '),
+              const SizedBox(height: 6),
+              Text('Timestamp: '),
+              const Divider(height: 24),
+              const Text('Message', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Text(alert['message']?.toString() ?? ''),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   // ---------- Build ----------
 
   @override
@@ -649,7 +686,10 @@ class _AlertsScreenState extends State<AlertsScreen> {
                   ),
                 ],
               )
-            : const SizedBox.shrink()),
+            : SmallActionButton(
+                label: 'View',
+                onPressed: () => _viewAlert(alert),
+              )),
       ],
     );
   }
