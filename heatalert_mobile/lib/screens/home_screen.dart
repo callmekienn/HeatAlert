@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/location_service.dart';
 import '../services/weather_service.dart';
 
@@ -18,11 +19,11 @@ class _HomeScreenState extends State<HomeScreen> {
   static const Color borderSubtle = Color(0xFFEAE3D6);
 
   // Dynamic state variables
-  String _areaName = 'Meycauayan, Bulacan';
+  String _areaName = 'Valenzuela City';
   bool _isLoading = false;
-  HeatData? _currentHeat = WeatherService.demoData();
-  String _dataSource = 'demo'; // live, cached, or demo
-  String _lastUpdated = 'Not live';
+  HeatData? _currentHeat;
+  String _dataSource = 'live'; // live, cached, or demo
+  String _lastUpdated = 'Updating...';
 
   @override
   void initState() {
@@ -33,14 +34,30 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _fetchLocationAndWeather() async {
     setState(() => _isLoading = true);
 
-    String resolvedArea = 'Meycauayan, Bulacan';
+    String resolvedArea = 'Valenzuela City';
 
     try {
-      final LocationResult locResult = await LocationService.getAreaDetails().timeout(const Duration(seconds: 6));
-      resolvedArea = locResult.areaName;
-    } catch (_) {
-      resolvedArea = 'Meycauayan, Bulacan';
-    }
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user != null) {
+        final profile = await Supabase.instance.client
+            .from('profiles')
+            .select('area_id, areas(name)')
+            .eq('user_id', user.id)
+            .maybeSingle();
+        final areaObj = profile?['areas'];
+        if (areaObj is Map && areaObj['name'] != null) {
+          resolvedArea = areaObj['name'].toString();
+        }
+      }
+    } catch (_) {}
+
+    try {
+      final LocationResult locResult = await LocationService.getAreaDetails().timeout(const Duration(seconds: 5));
+      final detected = locResult.areaName.toLowerCase();
+      if (locResult.isCovered && !detected.contains('mountain view') && !detected.contains('california')) {
+        resolvedArea = locResult.areaName;
+      }
+    } catch (_) {}
 
     try {
       final HeatData weatherData = await WeatherService.fetchCurrentConditions(resolvedArea);
@@ -69,6 +86,13 @@ class _HomeScreenState extends State<HomeScreen> {
         _isLoading = false;
       });
     }
+  }
+
+  String _greetingText() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning!';
+    if (hour < 18) return 'Good afternoon!';
+    return 'Good evening!';
   }
 
   // Helper para sa kulay depende sa Risk Level
@@ -129,9 +153,9 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 8),
-              const Text(
-                'Good afternoon!',
-                style: TextStyle(
+              Text(
+                _greetingText(),
+                style: const TextStyle(
                   fontSize: 34,
                   fontWeight: FontWeight.w800,
                   color: textDark,
